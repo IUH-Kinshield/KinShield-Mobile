@@ -13,7 +13,14 @@ type ErrorListener = (event: ErrorEvent) => void;
 function makeSpeechModule() {
     const resultListeners = new Set<ResultListener>();
     const errorListeners = new Set<ErrorListener>();
+    const endListeners = new Set<() => void>();
     const module = {
+        addEndListener: vi.fn((listener: () => void) => {
+            endListeners.add(listener);
+            return {
+                remove: vi.fn(() => endListeners.delete(listener)),
+            };
+        }),
         addErrorListener: vi.fn((listener: ErrorListener) => {
             errorListeners.add(listener);
             return {
@@ -26,6 +33,9 @@ function makeSpeechModule() {
                 remove: vi.fn(() => resultListeners.delete(listener)),
             };
         }),
+        emitEnd() {
+            endListeners.forEach((listener) => listener());
+        },
         emitError(event: ErrorEvent) {
             errorListeners.forEach((listener) => listener(event));
         },
@@ -42,7 +52,7 @@ function makeSpeechModule() {
         stop: vi.fn(),
         supportsOnDeviceRecognition: vi.fn(() => true),
     };
-    return { module, resultListeners, errorListeners };
+    return { module, resultListeners, errorListeners, endListeners };
 }
 
 describe('call speech recognizer', () => {
@@ -157,6 +167,53 @@ describe('call speech recognizer', () => {
         expect(speech.module.stop).toHaveBeenCalledOnce();
         expect(speech.resultListeners.size).toBe(0);
         expect(speech.errorListeners.size).toBe(0);
+        expect(speech.endListeners.size).toBe(0);
+    });
+
+    it('falls back to online vi-VN when Android returns an empty locale list', async () => {
+        speech.module.getSupportedLocales.mockResolvedValue({
+            locales: [],
+            installedLocales: [],
+        });
+        const recognizer = createCallSpeechRecognizer(speech.module);
+        await recognizer.requestPermissions();
+
+        await expect(
+            recognizer.start(vi.fn(), vi.fn()),
+        ).resolves.toBe('started');
+        expect(speech.module.start).toHaveBeenCalledWith(
+            expect.objectContaining({
+                lang: 'vi-VN',
+                requiresOnDeviceRecognition: false,
+            }),
+        );
+    });
+
+    it('restarts recognition quietly on no-speech and end events while active', async () => {
+        vi.useFakeTimers();
+        try {
+            const recognizer = createCallSpeechRecognizer(speech.module);
+            const onStatus = vi.fn();
+            await recognizer.requestPermissions();
+            await recognizer.start(vi.fn(), onStatus);
+
+            speech.module.emitError({
+                error: 'no-speech',
+                message: 'No speech was detected.',
+            });
+            speech.module.emitEnd();
+            expect(onStatus).not.toHaveBeenCalled();
+
+            vi.advanceTimersByTime(300);
+            expect(speech.module.start).toHaveBeenCalledTimes(2);
+
+            recognizer.stop();
+            speech.module.emitEnd();
+            vi.advanceTimersByTime(300);
+            expect(speech.module.start).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('reports denied speech permission without starting recognition', async () => {

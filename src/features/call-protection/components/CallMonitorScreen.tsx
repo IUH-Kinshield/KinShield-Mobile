@@ -28,6 +28,7 @@ import { canMonitorCall } from '@/features/call-protection/utils/call-protection
 
 const INTERIM_FLUSH_MS = 3_000;
 const MIN_INTERIM_FLUSH_CHARS = 24;
+const ECHO_SUPPRESS_MS = 6_000;
 
 function extractUnsentDelta(fullText: string, alreadySent: string): string {
     const trimmed = fullText.trim();
@@ -36,6 +37,17 @@ function extractUnsentDelta(fullText: string, alreadySent: string): string {
         return trimmed.slice(alreadySent.length).trim();
     }
     return trimmed;
+}
+
+function isSelfWarningEcho(transcript: string, warningText: string | null): boolean {
+    if (!warningText) return false;
+    const normTranscript = transcript.toLowerCase();
+    const normWarning = warningText.toLowerCase();
+    return (
+        normTranscript.includes('cô chú dừng lại') ||
+        normTranscript.includes('giao dịch đã được tạm giữ') ||
+        normWarning.includes(normTranscript.trim())
+    );
 }
 
 type CaptureStatus =
@@ -131,6 +143,8 @@ export function CallMonitorScreen() {
     );
     const flushedPrefixRef = useRef('');
     const latestInterimRef = useRef('');
+    const lastSpokenWarningRef = useRef<string | null>(null);
+    const echoSuppressUntilRef = useRef(0);
     const mounted = useRef(true);
     const foreground = useRef(
         AppState.currentState === 'active' || AppState.currentState === null,
@@ -265,6 +279,8 @@ export function CallMonitorScreen() {
                     analysis.audioStatus === 'available' &&
                     isValidCallAudio(analysis.audio)
                 ) {
+                    lastSpokenWarningRef.current = analysis.voiceWarning;
+                    echoSuppressUntilRef.current = Date.now() + ECHO_SUPPRESS_MS;
                     void warningAudioRef.current
                         .play(analysis.audioStatus, analysis.audio)
                         .then((playbackState) => {
@@ -286,6 +302,15 @@ export function CallMonitorScreen() {
                 const result = await callSpeechRecognizer.start(
                     ({ transcript, isFinal }) => {
                         if (!mounted.current) return;
+                        if (
+                            Date.now() < echoSuppressUntilRef.current &&
+                            isSelfWarningEcho(
+                                transcript,
+                                lastSpokenWarningRef.current,
+                            )
+                        ) {
+                            return;
+                        }
                         if (isFinal) {
                             if (interimFlushTimerRef.current) {
                                 clearTimeout(interimFlushTimerRef.current);

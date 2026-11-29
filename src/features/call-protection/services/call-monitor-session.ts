@@ -17,7 +17,7 @@ const MAX_TRANSCRIPT_CHUNK_LENGTH = 2_000;
 const MAX_QUEUED_CHUNKS = 8;
 const MAX_CHUNKS_PER_MINUTE = 30;
 const RATE_WINDOW_MS = 60_000;
-const CHUNK_OUTCOME_TIMEOUT_MS = 15_000;
+const CHUNK_OUTCOME_TIMEOUT_MS = 22_000;
 
 export type CallMonitorStatus =
     | 'connecting'

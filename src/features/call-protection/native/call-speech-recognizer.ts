@@ -14,6 +14,7 @@ type RecognitionOptions = Pick<
 type SpeechSubscription = { remove: () => void };
 
 type SpeechNativeModule = {
+    addEndListener?: (listener: () => void) => SpeechSubscription;
     addErrorListener: (
         listener: (event: ExpoSpeechRecognitionErrorEvent) => void,
     ) => SpeechSubscription;
@@ -42,10 +43,18 @@ export type CallSpeechStartResult =
     | 'started'
     | 'unavailable';
 
+const RESTART_DELAY_MS = 250;
+
+function isVietnameseLocale(locale: string): boolean {
+    return locale.trim().toLowerCase().replace('_', '-') === 'vi-vn';
+}
+
 function createNativeSpeechModule(
     nativeModule: ExpoNativeSpeechModule,
 ): SpeechNativeModule {
     return {
+        addEndListener: (listener) =>
+            nativeModule.addListener('end', listener),
         addErrorListener: (listener) =>
             nativeModule.addListener('error', listener),
         addResultListener: (listener) =>
@@ -70,6 +79,8 @@ export function createCallSpeechRecognizer(
     let permissionGranted = false;
     let active = false;
     let subscriptions: SpeechSubscription[] = [];
+    let restartTimer: ReturnType<typeof setTimeout> | null = null;
+    let activeOptions: RecognitionOptions | null = null;
 
     async function resolveModule(): Promise<SpeechNativeModule> {
         if (module) return module;
@@ -78,6 +89,13 @@ export function createCallSpeechRecognizer(
             nativeModule.ExpoSpeechRecognitionModule,
         );
         return module;
+    }
+
+    function clearRestartTimer() {
+        if (restartTimer) {
+            clearTimeout(restartTimer);
+            restartTimer = null;
+        }
     }
 
     function removeListeners() {
@@ -103,12 +121,52 @@ export function createCallSpeechRecognizer(
             const nativeModule = await resolveModule();
             if (!nativeModule.isRecognitionAvailable()) return 'unavailable';
 
-            const locales = await nativeModule.getSupportedLocales();
-            if (!locales.locales.includes('vi-VN')) return 'unavailable';
+            let locales: { installedLocales: string[]; locales: string[] } = {
+                locales: [],
+                installedLocales: [],
+            };
+            try {
+                locales = await nativeModule.getSupportedLocales();
+            } catch {
+                // Samsung Bixby / older Android devices may reject getSupportedLocales();
+                // fall back to online vi-VN recognition instead of blocking start.
+            }
+
+            if (
+                locales.locales.length > 0 &&
+                !locales.locales.some(isVietnameseLocale)
+            ) {
+                return 'unavailable';
+            }
 
             const requireOnDevice =
                 nativeModule.supportsOnDeviceRecognition() &&
-                locales.installedLocales.includes('vi-VN');
+                locales.installedLocales.some(isVietnameseLocale);
+
+            const startOptions: RecognitionOptions = {
+                lang: 'vi-VN',
+                interimResults: true,
+                continuous: true,
+                requiresOnDeviceRecognition: requireOnDevice,
+            };
+            activeOptions = startOptions;
+
+            const scheduleRestart = () => {
+                if (!active || !activeOptions || restartTimer) return;
+                restartTimer = setTimeout(() => {
+                    restartTimer = null;
+                    if (!active || !activeOptions) return;
+                    try {
+                        nativeModule.start(activeOptions);
+                    } catch {
+                        active = false;
+                        activeOptions = null;
+                        removeListeners();
+                        onStatus('error');
+                    }
+                }, RESTART_DELAY_MS);
+            };
+
             subscriptions = [
                 nativeModule.addResultListener(
                     (event: ExpoSpeechRecognitionResultEvent) => {
@@ -119,6 +177,17 @@ export function createCallSpeechRecognizer(
                 ),
                 nativeModule.addErrorListener(
                     (event: ExpoSpeechRecognitionErrorEvent) => {
+                        if (
+                            event.error === 'no-speech' ||
+                            event.error === 'speech-timeout'
+                        ) {
+                            scheduleRestart();
+                            return;
+                        }
+                        clearRestartTimer();
+                        active = false;
+                        activeOptions = null;
+                        removeListeners();
                         onStatus(
                             event.error === 'interrupted'
                                 ? 'interrupted'
@@ -131,24 +200,34 @@ export function createCallSpeechRecognizer(
                 ),
             ];
 
+            if (nativeModule.addEndListener) {
+                subscriptions.push(
+                    nativeModule.addEndListener(() => {
+                        if (active) {
+                            scheduleRestart();
+                        }
+                    }),
+                );
+            }
+
             try {
-                nativeModule.start({
-                    lang: 'vi-VN',
-                    interimResults: true,
-                    continuous: true,
-                    requiresOnDeviceRecognition: requireOnDevice,
-                });
+                nativeModule.start(startOptions);
                 active = true;
                 return 'started';
             } catch (error) {
+                clearRestartTimer();
+                activeOptions = null;
                 removeListeners();
                 throw error;
             }
         },
 
         stop() {
-            if (active) module?.stop();
+            clearRestartTimer();
+            const wasActive = active;
             active = false;
+            activeOptions = null;
+            if (wasActive) module?.stop();
             removeListeners();
         },
     };
