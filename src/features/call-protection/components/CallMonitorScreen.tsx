@@ -1,11 +1,16 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, View } from 'react-native';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, Platform, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { FamilyPage } from '@/features/family/components/FamilyPage';
 import { useActiveFamily } from '@/features/family/hooks/family-context';
+import { useCallStateDetection } from '@/features/call-protection/hooks/use-call-state-detection';
 import { callSpeechRecognizer } from '@/features/call-protection/native/call-speech-recognizer';
+import {
+    describeCallState,
+    isActiveCallState,
+} from '@/features/call-protection/native/call-state-detector';
 import { createCallMonitorSession } from '@/features/call-protection/services/call-monitor-session';
 import { createCallWarningAudio } from '@/features/call-protection/services/call-warning-audio';
 import {
@@ -99,6 +104,10 @@ export function CallMonitorScreen() {
     const foreground = useRef(
         AppState.currentState === 'active' || AppState.currentState === null,
     );
+    const handleCallDetected = useCallback(() => {
+        dispatch({ type: 'call-detected' });
+    }, []);
+    const callDetection = useCallStateDetection(handleCallDetected);
 
     useEffect(() => {
         mounted.current = true;
@@ -253,6 +262,11 @@ export function CallMonitorScreen() {
         state.phase === 'listening' ||
         state.phase === 'analyzing';
 
+    const isNativeCallDetectionSupported =
+        Platform.OS === 'android' || Platform.OS === 'ios';
+    const callStateGuidance = describeCallState(callDetection.callState);
+    const hasActiveCall = isActiveCallState(callDetection.callState);
+
     return (
         <FamilyPage>
             <View className="gap-2">
@@ -264,6 +278,69 @@ export function CallMonitorScreen() {
                     Âm thanh không được gửi đến Kinshield.
                 </Text>
             </View>
+
+            {isNativeCallDetectionSupported && (
+                <View className="gap-3 rounded-2xl border border-border bg-card p-4">
+                    <Text className="font-semibold">
+                        Nhận biết cuộc gọi trên thiết bị (tùy chọn)
+                    </Text>
+                    <Text className="text-sm text-muted-foreground">
+                        Tự nhận biết khi có cuộc gọi đến hoặc đang gọi để nhắc
+                        bạn bật loa ngoài. Không tự động ghi âm hay gửi dữ liệu
+                        khi bạn chưa nhấn Bắt đầu.
+                    </Text>
+                    {callStateGuidance && (
+                        <View
+                            className={`rounded-xl border p-3 ${
+                                hasActiveCall
+                                    ? 'border-primary bg-primary/10'
+                                    : 'border-border bg-background'
+                            }`}
+                        >
+                            <Text
+                                accessibilityLiveRegion="polite"
+                                className="font-semibold"
+                            >
+                                {callStateGuidance}
+                            </Text>
+                        </View>
+                    )}
+                    {callDetection.status === 'permission-denied' && (
+                        <Text accessibilityLiveRegion="polite">
+                            Chưa được cấp quyền đọc trạng thái cuộc gọi trên
+                            Android.
+                        </Text>
+                    )}
+                    {callDetection.status === 'unavailable' && (
+                        <Text accessibilityLiveRegion="polite">
+                            Tính năng nhận biết cuộc gọi không khả dụng trên bản
+                            chạy hiện tại.
+                        </Text>
+                    )}
+                    {callDetection.status === 'enabled' ? (
+                        <Button
+                            variant="outline"
+                            className="h-auto min-h-12"
+                            onPress={callDetection.disable}
+                        >
+                            <Text>Tắt nhận biết cuộc gọi</Text>
+                        </Button>
+                    ) : (
+                        <Button
+                            variant="outline"
+                            className="h-auto min-h-12"
+                            disabled={callDetection.status === 'enabling'}
+                            onPress={() => void callDetection.enable()}
+                        >
+                            <Text>
+                                {callDetection.status === 'enabling'
+                                    ? 'Đang bật nhận biết cuộc gọi...'
+                                    : 'Bật nhận biết cuộc gọi'}
+                            </Text>
+                        </Button>
+                    )}
+                </View>
+            )}
 
             <View className="gap-3 rounded-2xl border border-border bg-card p-4">
                 <Text className="font-semibold">
