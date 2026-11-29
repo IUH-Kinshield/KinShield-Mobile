@@ -130,17 +130,22 @@ export function CallMonitorScreen() {
         const warningAudio = warningAudioRef.current;
         const appState = AppState.addEventListener('change', (nextState) => {
             foreground.current = nextState === 'active';
-            if (foreground.current) return;
+            if (nextState !== 'background') return;
+            const activeSession = sessionRef.current;
+            if (!activeSession) return;
+            sessionRef.current = null;
             dispatch({ type: 'backgrounded' });
             setWarningAudioStatus(warningAudio.stop());
-            void sessionRef.current?.stop();
+            void activeSession.stop();
         });
 
         return () => {
             mounted.current = false;
             appState.remove();
             warningAudio.stop();
-            void sessionRef.current?.stop();
+            const activeSession = sessionRef.current;
+            sessionRef.current = null;
+            void activeSession?.stop();
         };
     }, []);
 
@@ -156,7 +161,7 @@ export function CallMonitorScreen() {
         dispatch({ type: 'permission-requested' });
         try {
             const granted = await callSpeechRecognizer.requestPermissions();
-            if (!mounted.current || !foreground.current) return;
+            if (!mounted.current) return;
             setCaptureStatus(granted ? 'idle' : 'permission-denied');
             dispatch({
                 type: granted ? 'permission-granted' : 'permission-denied',
@@ -186,10 +191,12 @@ export function CallMonitorScreen() {
                 if (status === 'listening')
                     dispatch({ type: 'session-started' });
                 if (status === 'degraded') {
+                    sessionRef.current = null;
                     dispatch({ type: 'monitor-degraded' });
                     setWarningAudioStatus(warningAudioRef.current.stop());
                 }
                 if (status === 'stopped') {
+                    sessionRef.current = null;
                     dispatch({ type: 'cleanup-completed' });
                     setWarningAudioStatus(warningAudioRef.current.stop());
                 }
@@ -270,7 +277,9 @@ export function CallMonitorScreen() {
     async function stopCapture() {
         dispatch({ type: 'stop-requested' });
         setWarningAudioStatus(warningAudioRef.current.stop());
-        await sessionRef.current?.stop();
+        const activeSession = sessionRef.current;
+        sessionRef.current = null;
+        await activeSession?.stop();
     }
 
     async function playWarningAudio() {

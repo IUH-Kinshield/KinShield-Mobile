@@ -26,7 +26,6 @@ import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { useFamilyList } from '@/features/family/hooks/use-family';
 import { AvatarPickerSheet } from '@/features/profile/components/AvatarPickerSheet';
-import { MobileAcademyTab } from '@/features/profile/components/MobileAcademyTab';
 import { MobileAvatarDisplay } from '@/features/profile/components/MobileAvatarDisplay';
 import {
     MobileBottomNav,
@@ -42,7 +41,6 @@ import {
     computeSafetyScore,
     FAMILY_ROLES,
     formatVnd,
-    GOLDEN_SAFETY_RULES,
 } from '@/features/profile/utils/profile-extras';
 import type { FamilyRole } from '@/features/profile/types/profile-extras';
 import { useCurrentUser, useLogout } from '@/hooks/use-auth';
@@ -66,7 +64,6 @@ const TAB_TITLES: Record<MobileNavTab, string> = {
     overview: 'Tổng quan',
     shield: 'Khiên bảo vệ',
     contacts: 'Danh bạ & STK',
-    academy: 'Cẩm nang',
     settings: 'Hồ sơ & Cài đặt',
 };
 
@@ -136,7 +133,6 @@ function ProfileHub({
         removeEmergencyContact,
         addTrustedAccount,
         removeTrustedAccount,
-        toggleGoldenRule,
         resetExtras,
     } = useMobileProfileExtras(user.id, user.displayName);
 
@@ -475,8 +471,8 @@ function ProfileHub({
                                                 Kho an toàn gia đình
                                             </CardTitle>
                                             <CardDescription className="text-xs">
-                                                Gọi nhanh người thân &amp; 5
-                                                nguyên tắc vàng.
+                                                Gọi nhanh người thân &amp; đối
+                                                chiếu STK tin cậy.
                                             </CardDescription>
                                         </View>
                                         <Button
@@ -524,31 +520,6 @@ function ProfileHub({
                                                     ))}
                                             </View>
                                         )}
-
-                                        <Pressable
-                                            onPress={() => setTab('academy')}
-                                            className="flex-row items-center justify-between rounded-xl border border-border bg-background px-3.5 py-3"
-                                        >
-                                            <View className="flex-1 pr-2">
-                                                <Text className="text-xs font-bold text-foreground">
-                                                    Cẩm nang 5 nguyên tắc vàng
-                                                </Text>
-                                                <Text className="text-xs text-muted-foreground">
-                                                    Đã ghi nhớ{' '}
-                                                    {
-                                                        extras
-                                                            .acknowledgedRuleIds
-                                                            .length
-                                                    }
-                                                    /
-                                                    {GOLDEN_SAFETY_RULES.length}{' '}
-                                                    nguyên tắc
-                                                </Text>
-                                            </View>
-                                            <Text className="text-xs font-bold text-primary">
-                                                Xem →
-                                            </Text>
-                                        </Pressable>
                                     </CardContent>
                                 </Card>
 
@@ -627,18 +598,7 @@ function ProfileHub({
                             />
                         )}
 
-                        {/* TAB 4: CẨM NANG CHỐNG LỪA ĐẢO */}
-                        {tab === 'academy' && (
-                            <MobileAcademyTab
-                                largeText={largeText}
-                                acknowledgedRuleIds={extras.acknowledgedRuleIds}
-                                onToggleRule={toggleGoldenRule}
-                                onOpenXRay={() => router.push('/xray')}
-                                onOpenContacts={() => setTab('contacts')}
-                            />
-                        )}
-
-                        {/* TAB 5: HỒ SƠ & CÀI ĐẶT */}
+                        {/* TAB 4: HỒ SƠ & CÀI ĐẶT */}
                         {tab === 'settings' && (
                             <>
                                 <Card className="gap-0 rounded-2xl border-border bg-card py-0">
@@ -867,7 +827,6 @@ function ProfileHub({
                                     displayName={user.displayName}
                                     extras={extras}
                                     onUpdatePreferences={updatePreferences}
-                                    onToggleRule={toggleGoldenRule}
                                     onResetExtras={resetExtras}
                                 />
                             </>

@@ -210,4 +210,19 @@ describe('call monitor state transitions', () => {
         expect(state.transcriptPreview).toBe('');
         expect(state.analysis).toBeNull();
     });
+
+    it('allows accepting consent and granting permission even after backgrounding before start', () => {
+        let state = createInitialCallMonitorState();
+        state = reduceCallMonitorState(state, { type: 'backgrounded' });
+        expect(state.phase).toBe('stopped');
+
+        state = reduceCallMonitorState(state, { type: 'consent-presented' });
+        state = reduceCallMonitorState(state, { type: 'consent-accepted' });
+        state = reduceCallMonitorState(state, { type: 'permission-requested' });
+        state = reduceCallMonitorState(state, { type: 'permission-granted' });
+
+        expect(state.consentAccepted).toBe(true);
+        expect(state.permissionGranted).toBe(true);
+        expect(state.phase).toBe('idle');
+    });
 });
