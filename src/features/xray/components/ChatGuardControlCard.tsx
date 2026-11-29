@@ -127,8 +127,8 @@ export function ChatGuardControlCard() {
     return (
         <Card className="gap-0 rounded-2xl border-border bg-card py-0">
             <CardHeader className="gap-1 px-5 pt-5">
-                <Text className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                    Soi trực tiếp khi đang nhắn Zalo / SMS
+                <Text className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                    Lớp 1 · Soi tự động khi đang nhắn Zalo / SMS
                 </Text>
                 <CardTitle className="text-base font-bold text-foreground">
                     Khiên bảo vệ chat &amp; Nút soi nổi

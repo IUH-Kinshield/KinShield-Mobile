@@ -25,12 +25,20 @@ export type CallWarningAudioAdapter = {
 };
 
 async function loadNativeAdapter(): Promise<CallWarningAudioAdapter> {
-    const [{ File, Paths }, { createAudioPlayer }, { randomUUID }] =
-        await Promise.all([
-            import('expo-file-system'),
-            import('expo-audio'),
-            import('expo-crypto'),
-        ]);
+    const [
+        { File, Paths },
+        { createAudioPlayer, setAudioModeAsync },
+        { randomUUID },
+    ] = await Promise.all([
+        import('expo-file-system'),
+        import('expo-audio'),
+        import('expo-crypto'),
+    ]);
+    await setAudioModeAsync({
+        playsInSilentMode: true,
+        shouldRouteThroughEarpiece: false,
+        interruptionMode: 'duckOthers',
+    }).catch(() => undefined);
     return {
         createCacheFile() {
             const file = new File(

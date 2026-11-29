@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
+import { useFamilyList } from '@/features/family/hooks/use-family';
 import { AvatarPickerSheet } from '@/features/profile/components/AvatarPickerSheet';
 import { MobileAcademyTab } from '@/features/profile/components/MobileAcademyTab';
 import { MobileAvatarDisplay } from '@/features/profile/components/MobileAvatarDisplay';
@@ -87,6 +88,40 @@ function ProfileHub({
     const router = useRouter();
     const { colorScheme } = useColorScheme();
     const logoutMutation = useLogout();
+    const familyListQuery = useFamilyList(user.id);
+    const families = familyListQuery.data ?? [];
+    const primaryFamily =
+        families.find((item) => item.viewerRole === 'PARENT') ??
+        families[0] ??
+        null;
+
+    const openCallProtection = () => {
+        if (!primaryFamily) {
+            toast.info(
+                'Hãy tạo hoặc tham gia 1 gia đình để mở Bảo vệ cuộc gọi (Lớp 2).',
+            );
+            router.push('/family');
+            return;
+        }
+        router.push({
+            pathname:
+                primaryFamily.viewerRole === 'PARENT'
+                    ? '/family/[familyId]/call-monitor'
+                    : '/family/[familyId]/call-alerts',
+            params: { familyId: primaryFamily.id },
+        });
+    };
+
+    const openFamilyLayer = () => {
+        if (families.length === 1 && primaryFamily) {
+            router.push({
+                pathname: '/family/[familyId]',
+                params: { familyId: primaryFamily.id },
+            });
+            return;
+        }
+        router.push('/family');
+    };
     const {
         extras,
         syncStatus,
@@ -172,16 +207,19 @@ function ProfileHub({
             layer: 'Lớp 2',
             image: MOBILE_ILLUSTRATIONS.layerVoice,
             title: 'Cảnh báo cuộc gọi',
-            status: extras.preferences.voiceAlertsEnabled
-                ? 'Đang bật loa Việt'
-                : 'Đang tắt loa',
-            detail: extras.preferences.blockOtpInCalls
-                ? 'Đang bật chặn nhắc đọc OTP khi nghe máy'
-                : 'Chạm để bật nhắc chặn đọc OTP',
-            active:
-                extras.preferences.voiceAlertsEnabled &&
-                extras.preferences.blockOtpInCalls,
-            onPress: () => setTab('shield'),
+            status: !primaryFamily
+                ? 'Chưa tạo gia đình · Chạm để thiết lập'
+                : primaryFamily.viewerRole === 'PARENT'
+                  ? extras.preferences.voiceAlertsEnabled
+                      ? 'Sẵn sàng · Loa cảnh báo tiếng Việt đang bật'
+                      : 'Sẵn sàng · Loa cảnh báo đang tắt'
+                  : 'Người bảo vệ · Hộp thư cảnh báo SOS',
+            detail:
+                primaryFamily?.viewerRole === 'GUARDIAN'
+                    ? 'Nhận cảnh báo SOS realtime khi người thân gặp cuộc gọi nguy hiểm'
+                    : 'Mở màn nghe cuộc gọi trực tiếp qua loa ngoài & cảnh báo giọng nói',
+            active: Boolean(primaryFamily),
+            onPress: openCallProtection,
         },
         {
             id: 'l3',
@@ -189,11 +227,11 @@ function ProfileHub({
             image: MOBILE_ILLUSTRATIONS.layerCosign,
             title: 'Vòng tròn Gia đình',
             status: extras.preferences.coSignAlertEnabled
-                ? `Ngưỡng ${formatVnd(extras.preferences.coSignThresholdVnd)}`
+                ? `Đồng duyệt từ ${formatVnd(extras.preferences.coSignThresholdVnd)}`
                 : 'Đang tạm tắt',
-            detail: `${extras.emergencyContacts.length} số khẩn cấp · ${extras.trustedAccounts.length} STK tin cậy`,
+            detail: `${families.length} gia đình · ${extras.emergencyContacts.length} số khẩn cấp`,
             active: extras.preferences.coSignAlertEnabled,
-            onPress: () => router.push('/family'),
+            onPress: openFamilyLayer,
         },
     ];
 
@@ -565,8 +603,10 @@ function ProfileHub({
                                 trustedAccountsCount={
                                     extras.trustedAccounts.length
                                 }
+                                primaryFamily={primaryFamily}
                                 onOpenXRay={() => router.push('/xray')}
-                                onOpenFamily={() => router.push('/family')}
+                                onOpenCallProtection={openCallProtection}
+                                onOpenFamily={openFamilyLayer}
                                 onOpenContacts={() => setTab('contacts')}
                                 onUpdatePreferences={updatePreferences}
                             />
