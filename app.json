@@ -11,6 +11,7 @@
     "scheme": "kinshield",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "bundleIdentifier": "click.kinshield.mobile",
       "supportsTablet": false,
       "icon": "./assets/expo.icon",
       "infoPlist": {
@@ -22,16 +23,17 @@
     "android": {
       "package": "click.kinshield.mobile",
       "allowBackup": false,
-      "blockedPermissions": [
-        "android.permission.RECORD_AUDIO",
-        "android.permission.SYSTEM_ALERT_WINDOW"
-      ],
       "permissions": [
         "android.permission.READ_PHONE_STATE",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -49,9 +51,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#C82775",
+          "backgroundColor": "#FFFFFF",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 132
         }
       ],
       "expo-secure-store",
@@ -99,7 +101,8 @@
           "enableBackgroundRecording": false,
           "enableBackgroundPlayback": false
         }
-      ]
+      ],
+      "./plugins/withKinShieldChatGuard"
     ],
     "experiments": {
       "typedRoutes": true,

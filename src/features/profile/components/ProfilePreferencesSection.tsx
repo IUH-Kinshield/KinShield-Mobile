@@ -1,4 +1,4 @@
-// Cài đặt cỡ chữ lớn cho ông bà, chế độ Sáng/Tối, ngưỡng bảo vệ, 5 nguyên tắc vàng & Nhật ký an toàn.
+// Cài đặt cỡ chữ lớn cho ông bà, chế độ Sáng/Tối, ngưỡng bảo vệ & Nhật ký an toàn.
 import { Pressable, Share, View } from 'react-native';
 import { useColorScheme } from 'nativewind';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,6 @@ import {
 import { Text } from '@/components/ui/text';
 import {
     formatVnd,
-    GOLDEN_SAFETY_RULES,
     THRESHOLD_OPTIONS_VND,
 } from '@/features/profile/utils/profile-extras';
 import type {
@@ -25,7 +24,6 @@ interface ProfilePreferencesSectionProps {
     displayName: string;
     extras: UserProfileExtras;
     onUpdatePreferences: (patch: Partial<SafetyPreferences>) => void;
-    onToggleRule: (ruleId: string) => void;
     onResetExtras: () => void;
 }
 
@@ -33,7 +31,6 @@ export function ProfilePreferencesSection({
     displayName,
     extras,
     onUpdatePreferences,
-    onToggleRule,
     onResetExtras,
 }: ProfilePreferencesSectionProps) {
     const { colorScheme, setColorScheme } = useColorScheme();
@@ -199,51 +196,6 @@ export function ProfilePreferencesSection({
                             ))}
                         </View>
                     </View>
-                </CardContent>
-            </Card>
-
-            <Card className="gap-0 rounded-[28px] border-border bg-card py-0">
-                <CardHeader className="gap-1.5 px-6 pt-6">
-                    <View className="flex-row items-center justify-between">
-                        <CardTitle className="text-xl font-bold text-foreground">
-                            5 nguyên tắc vàng cho ba mẹ
-                        </CardTitle>
-                        <Text className="text-xs font-extrabold text-primary">
-                            {extras.acknowledgedRuleIds.length}/
-                            {GOLDEN_SAFETY_RULES.length}
-                        </Text>
-                    </View>
-                    <CardDescription className={bodyClass}>
-                        Chạm vào từng điều để đánh dấu đã ghi nhớ.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent className="gap-2.5 px-6 pb-6 pt-4">
-                    {GOLDEN_SAFETY_RULES.map((rule) => {
-                        const done = extras.acknowledgedRuleIds.includes(
-                            rule.id,
-                        );
-                        return (
-                            <Pressable
-                                key={rule.id}
-                                onPress={() => onToggleRule(rule.id)}
-                                className={`gap-1 rounded-2xl border p-3.5 ${
-                                    done
-                                        ? 'border-emerald-500/40 bg-emerald-500/10'
-                                        : 'border-border bg-background/70'
-                                }`}
-                            >
-                                <Text
-                                    className={`font-extrabold text-foreground ${bodyClass}`}
-                                >
-                                    {done ? '✓ ' : '○ '}
-                                    {rule.title}
-                                </Text>
-                                <Text className="text-xs leading-5 text-muted-foreground">
-                                    {rule.detail}
-                                </Text>
-                            </Pressable>
-                        );
-                    })}
                 </CardContent>
             </Card>
 

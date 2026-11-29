@@ -6,12 +6,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Text } from '@/components/ui/text';
 import { THEME } from '@/lib/theme';
 
-export type MobileNavTab =
-    | 'overview'
-    | 'shield'
-    | 'contacts'
-    | 'academy'
-    | 'settings';
+export type MobileNavTab = 'overview' | 'shield' | 'contacts' | 'settings';
 
 interface MobileBottomNavProps {
     activeTab: MobileNavTab;
@@ -79,23 +74,6 @@ function NavIcon({
                     <Path d="M16 3.13a4 4 0 0 1 0 7.75" />
                 </Svg>
             );
-        case 'academy':
-            return (
-                <Svg
-                    width={20}
-                    height={20}
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke={color}
-                    strokeWidth={2}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                >
-                    <Path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
-                    <Path d="M8 7h6" />
-                    <Path d="M8 11h8" />
-                </Svg>
-            );
         case 'settings':
             return (
                 <Svg
@@ -119,7 +97,6 @@ const NAV_ITEMS: readonly { id: MobileNavTab; label: string }[] = [
     { id: 'overview', label: 'Tổng quan' },
     { id: 'shield', label: 'Bảo vệ' },
     { id: 'contacts', label: 'Danh bạ' },
-    { id: 'academy', label: 'Cẩm nang' },
     { id: 'settings', label: 'Cài đặt' },
 ] as const;
 

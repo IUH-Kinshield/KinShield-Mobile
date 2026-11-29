@@ -1,15 +1,25 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, View } from 'react-native';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, Platform, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { FamilyPage } from '@/features/family/components/FamilyPage';
-import { useActiveFamily } from '@/features/family/hooks/family-context';
+import {
+    useActiveFamily,
+    useFamilyUser,
+} from '@/features/family/hooks/family-context';
+import { useMobileProfileExtras } from '@/features/profile/hooks/use-profile-extras';
+import { useCallStateDetection } from '@/features/call-protection/hooks/use-call-state-detection';
 import { callSpeechRecognizer } from '@/features/call-protection/native/call-speech-recognizer';
+import {
+    describeCallState,
+    isActiveCallState,
+} from '@/features/call-protection/native/call-state-detector';
 import { createCallMonitorSession } from '@/features/call-protection/services/call-monitor-session';
 import { createCallWarningAudio } from '@/features/call-protection/services/call-warning-audio';
 import {
     createInitialCallMonitorState,
+    isValidCallAudio,
     mapCallIntervention,
     reduceCallMonitorState,
 } from '@/features/call-protection/utils/call-monitor-state';
@@ -79,7 +89,11 @@ function alertConfirmationText(status: string) {
 }
 
 export function CallMonitorScreen() {
+    const userId = useFamilyUser();
     const family = useActiveFamily();
+    const { extras } = useMobileProfileExtras(userId, '');
+    const voiceAlertsEnabled = extras.preferences.voiceAlertsEnabled;
+    const voiceAlertsEnabledRef = useRef(voiceAlertsEnabled);
     const [state, dispatch] = useReducer(
         reduceCallMonitorState,
         undefined,
@@ -99,23 +113,39 @@ export function CallMonitorScreen() {
     const foreground = useRef(
         AppState.currentState === 'active' || AppState.currentState === null,
     );
+    const handleCallDetected = useCallback(() => {
+        dispatch({ type: 'call-detected' });
+    }, []);
+    const callDetection = useCallStateDetection(handleCallDetected);
+
+    useEffect(() => {
+        voiceAlertsEnabledRef.current = voiceAlertsEnabled;
+        if (!voiceAlertsEnabled) {
+            setWarningAudioStatus(warningAudioRef.current.stop());
+        }
+    }, [voiceAlertsEnabled]);
 
     useEffect(() => {
         mounted.current = true;
         const warningAudio = warningAudioRef.current;
         const appState = AppState.addEventListener('change', (nextState) => {
             foreground.current = nextState === 'active';
-            if (foreground.current) return;
+            if (nextState !== 'background') return;
+            const activeSession = sessionRef.current;
+            if (!activeSession) return;
+            sessionRef.current = null;
             dispatch({ type: 'backgrounded' });
             setWarningAudioStatus(warningAudio.stop());
-            void sessionRef.current?.stop();
+            void activeSession.stop();
         });
 
         return () => {
             mounted.current = false;
             appState.remove();
             warningAudio.stop();
-            void sessionRef.current?.stop();
+            const activeSession = sessionRef.current;
+            sessionRef.current = null;
+            void activeSession?.stop();
         };
     }, []);
 
@@ -131,7 +161,7 @@ export function CallMonitorScreen() {
         dispatch({ type: 'permission-requested' });
         try {
             const granted = await callSpeechRecognizer.requestPermissions();
-            if (!mounted.current || !foreground.current) return;
+            if (!mounted.current) return;
             setCaptureStatus(granted ? 'idle' : 'permission-denied');
             dispatch({
                 type: granted ? 'permission-granted' : 'permission-denied',
@@ -161,10 +191,12 @@ export function CallMonitorScreen() {
                 if (status === 'listening')
                     dispatch({ type: 'session-started' });
                 if (status === 'degraded') {
+                    sessionRef.current = null;
                     dispatch({ type: 'monitor-degraded' });
                     setWarningAudioStatus(warningAudioRef.current.stop());
                 }
                 if (status === 'stopped') {
+                    sessionRef.current = null;
                     dispatch({ type: 'cleanup-completed' });
                     setWarningAudioStatus(warningAudioRef.current.stop());
                 }
@@ -174,6 +206,21 @@ export function CallMonitorScreen() {
                 setWarningAudioStatus(warningAudioRef.current.stop());
                 dispatch({ type: 'analysis-received', analysis });
                 setServiceError(null);
+
+                if (
+                    voiceAlertsEnabledRef.current &&
+                    analysis.riskScore >= 75 &&
+                    analysis.audioStatus === 'available' &&
+                    isValidCallAudio(analysis.audio)
+                ) {
+                    void warningAudioRef.current
+                        .play(analysis.audioStatus, analysis.audio)
+                        .then((playbackState) => {
+                            if (mounted.current) {
+                                setWarningAudioStatus(playbackState);
+                            }
+                        });
+                }
             },
             onError: (code) => {
                 if (mounted.current) setServiceError(serviceErrorMessage(code));
@@ -230,7 +277,9 @@ export function CallMonitorScreen() {
     async function stopCapture() {
         dispatch({ type: 'stop-requested' });
         setWarningAudioStatus(warningAudioRef.current.stop());
-        await sessionRef.current?.stop();
+        const activeSession = sessionRef.current;
+        sessionRef.current = null;
+        await activeSession?.stop();
     }
 
     async function playWarningAudio() {
@@ -253,17 +302,121 @@ export function CallMonitorScreen() {
         state.phase === 'listening' ||
         state.phase === 'analyzing';
 
+    const isNativeCallDetectionSupported =
+        Platform.OS === 'android' || Platform.OS === 'ios';
+    const callStateGuidance = describeCallState(callDetection.callState);
+    const hasActiveCall = isActiveCallState(callDetection.callState);
+    const hasVoiceWarningStage =
+        intervention.kind === 'warning' || intervention.kind === 'high-risk';
+    const canPlayWarningAudio =
+        state.analysis !== null &&
+        state.analysis.riskScore >= 75 &&
+        state.analysis.audioStatus === 'available' &&
+        isValidCallAudio(state.analysis.audio);
+
     return (
         <FamilyPage>
             <View className="gap-2">
+                <Text className="text-xs font-extrabold uppercase tracking-wider text-primary">
+                    Lớp 2 · Can thiệp giọng nói Voice AI
+                </Text>
                 <Text accessibilityRole="header" className="text-3xl font-bold">
                     Bảo vệ cuộc gọi
                 </Text>
                 <Text className="text-base text-muted-foreground">
-                    Chỉ bắt đầu sau khi bạn đồng ý, cấp quyền và nhấn Bắt đầu.
-                    Âm thanh không được gửi đến Kinshield.
+                    Bật loa ngoài khi nghe cuộc gọi. Hệ thống chỉ bắt đầu khi
+                    bạn đồng ý, cấp quyền và nhấn Bắt đầu nghe.
                 </Text>
             </View>
+
+            <View className="gap-2 rounded-2xl border border-border bg-card p-4">
+                <Text className="font-semibold">Trạng thái quyền &amp; loa</Text>
+                <Text className="text-sm text-muted-foreground">
+                    • Micro &amp; nhận dạng giọng nói:{' '}
+                    {state.permissionGranted ? 'Đã cấp quyền' : 'Chưa cấp quyền'}
+                </Text>
+                {isNativeCallDetectionSupported && (
+                    <Text className="text-sm text-muted-foreground">
+                        • Nhận biết cuộc gọi (tùy chọn):{' '}
+                        {callDetection.status === 'enabled'
+                            ? 'Đang bật'
+                            : 'Chưa bật'}
+                    </Text>
+                )}
+                <Text className="text-sm text-muted-foreground">
+                    • Tự phát loa giọng nói cảnh báo (≥ 75đ):{' '}
+                    {voiceAlertsEnabled ? 'Đang bật' : 'Đang tắt'}
+                </Text>
+                <Text className="text-xs text-muted-foreground">
+                    Lưu ý Android: khi gọi Zalo/SIM trên cùng 1 máy, hệ điều
+                    hành có thể khóa micro cho ứng dụng gọi điện. Hãy bật Loa
+                    ngoài hoặc đặt 1 máy KinShield ngay cạnh để thu lời thoại ổn
+                    định.
+                </Text>
+            </View>
+
+            {isNativeCallDetectionSupported && (
+                <View className="gap-3 rounded-2xl border border-border bg-card p-4">
+                    <Text className="font-semibold">
+                        Nhận biết cuộc gọi trên thiết bị (tùy chọn)
+                    </Text>
+                    <Text className="text-sm text-muted-foreground">
+                        Tự nhận biết khi có cuộc gọi đến hoặc đang gọi để nhắc
+                        bạn bật loa ngoài. Không tự động ghi âm hay gửi dữ liệu
+                        khi bạn chưa nhấn Bắt đầu.
+                    </Text>
+                    {callStateGuidance && (
+                        <View
+                            className={`rounded-xl border p-3 ${
+                                hasActiveCall
+                                    ? 'border-primary bg-primary/10'
+                                    : 'border-border bg-background'
+                            }`}
+                        >
+                            <Text
+                                accessibilityLiveRegion="polite"
+                                className="font-semibold"
+                            >
+                                {callStateGuidance}
+                            </Text>
+                        </View>
+                    )}
+                    {callDetection.status === 'permission-denied' && (
+                        <Text accessibilityLiveRegion="polite">
+                            Chưa được cấp quyền đọc trạng thái cuộc gọi trên
+                            Android.
+                        </Text>
+                    )}
+                    {callDetection.status === 'unavailable' && (
+                        <Text accessibilityLiveRegion="polite">
+                            Tính năng nhận biết cuộc gọi không khả dụng trên bản
+                            chạy hiện tại.
+                        </Text>
+                    )}
+                    {callDetection.status === 'enabled' ? (
+                        <Button
+                            variant="outline"
+                            className="h-auto min-h-12"
+                            onPress={callDetection.disable}
+                        >
+                            <Text>Tắt nhận biết cuộc gọi</Text>
+                        </Button>
+                    ) : (
+                        <Button
+                            variant="outline"
+                            className="h-auto min-h-12"
+                            disabled={callDetection.status === 'enabling'}
+                            onPress={() => void callDetection.enable()}
+                        >
+                            <Text>
+                                {callDetection.status === 'enabling'
+                                    ? 'Đang bật nhận biết cuộc gọi...'
+                                    : 'Bật nhận biết cuộc gọi'}
+                            </Text>
+                        </Button>
+                    )}
+                </View>
+            )}
 
             <View className="gap-3 rounded-2xl border border-border bg-card p-4">
                 <Text className="font-semibold">
@@ -383,12 +536,19 @@ export function CallMonitorScreen() {
                         </Text>
                     )}
                     {intervention.kind === 'high-risk' && (
-                        <Text accessibilityLiveRegion="polite">
-                            {alertConfirmationText(intervention.alertStatus)}
-                        </Text>
+                        <>
+                            {state.analysis?.voiceWarning && (
+                                <Text>{state.analysis.voiceWarning}</Text>
+                            )}
+                            <Text accessibilityLiveRegion="polite">
+                                {alertConfirmationText(
+                                    intervention.alertStatus,
+                                )}
+                            </Text>
+                        </>
                     )}
-                    {intervention.kind === 'warning' &&
-                        intervention.canReplayAudio &&
+                    {hasVoiceWarningStage &&
+                        canPlayWarningAudio &&
                         warningAudioStatus !== 'unavailable' && (
                             <Button
                                 className="h-auto min-h-12"
@@ -406,8 +566,8 @@ export function CallMonitorScreen() {
                                 </Text>
                             </Button>
                         )}
-                    {intervention.kind === 'warning' &&
-                        (!intervention.canReplayAudio ||
+                    {hasVoiceWarningStage &&
+                        (!canPlayWarningAudio ||
                             warningAudioStatus === 'unavailable') && (
                             <Text accessibilityLiveRegion="polite">
                                 Âm thanh cảnh báo không khả dụng. Hãy làm theo

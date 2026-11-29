@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
+    Image,
     KeyboardAvoidingView,
     Linking,
     Platform,
@@ -23,8 +24,8 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
+import { useFamilyList } from '@/features/family/hooks/use-family';
 import { AvatarPickerSheet } from '@/features/profile/components/AvatarPickerSheet';
-import { MobileAcademyTab } from '@/features/profile/components/MobileAcademyTab';
 import { MobileAvatarDisplay } from '@/features/profile/components/MobileAvatarDisplay';
 import {
     MobileBottomNav,
@@ -32,6 +33,7 @@ import {
 } from '@/features/profile/components/MobileBottomNav';
 import { MobileShieldHubTab } from '@/features/profile/components/MobileShieldHubTab';
 import { MobileUserMenuSheet } from '@/features/profile/components/MobileUserMenuSheet';
+import { MOBILE_ILLUSTRATIONS } from '@/features/profile/constants/illustrations';
 import { ProfilePreferencesSection } from '@/features/profile/components/ProfilePreferencesSection';
 import { ProfileSafetyContactsCard } from '@/features/profile/components/ProfileSafetyContactsCard';
 import { useMobileProfileExtras } from '@/features/profile/hooks/use-profile-extras';
@@ -39,7 +41,6 @@ import {
     computeSafetyScore,
     FAMILY_ROLES,
     formatVnd,
-    GOLDEN_SAFETY_RULES,
 } from '@/features/profile/utils/profile-extras';
 import type { FamilyRole } from '@/features/profile/types/profile-extras';
 import { useCurrentUser, useLogout } from '@/hooks/use-auth';
@@ -63,7 +64,6 @@ const TAB_TITLES: Record<MobileNavTab, string> = {
     overview: 'Tổng quan',
     shield: 'Khiên bảo vệ',
     contacts: 'Danh bạ & STK',
-    academy: 'Cẩm nang',
     settings: 'Hồ sơ & Cài đặt',
 };
 
@@ -85,6 +85,40 @@ function ProfileHub({
     const router = useRouter();
     const { colorScheme } = useColorScheme();
     const logoutMutation = useLogout();
+    const familyListQuery = useFamilyList(user.id);
+    const families = familyListQuery.data ?? [];
+    const primaryFamily =
+        families.find((item) => item.viewerRole === 'PARENT') ??
+        families[0] ??
+        null;
+
+    const openCallProtection = () => {
+        if (!primaryFamily) {
+            toast.info(
+                'Hãy tạo hoặc tham gia 1 gia đình để mở Bảo vệ cuộc gọi (Lớp 2).',
+            );
+            router.push('/family');
+            return;
+        }
+        router.push({
+            pathname:
+                primaryFamily.viewerRole === 'PARENT'
+                    ? '/family/[familyId]/call-monitor'
+                    : '/family/[familyId]/call-alerts',
+            params: { familyId: primaryFamily.id },
+        });
+    };
+
+    const openFamilyLayer = () => {
+        if (families.length === 1 && primaryFamily) {
+            router.push({
+                pathname: '/family/[familyId]',
+                params: { familyId: primaryFamily.id },
+            });
+            return;
+        }
+        router.push('/family');
+    };
     const {
         extras,
         syncStatus,
@@ -99,7 +133,6 @@ function ProfileHub({
         removeEmergencyContact,
         addTrustedAccount,
         removeTrustedAccount,
-        toggleGoldenRule,
         resetExtras,
     } = useMobileProfileExtras(user.id, user.displayName);
 
@@ -158,37 +191,43 @@ function ProfileHub({
         {
             id: 'l1',
             layer: 'Lớp 1',
+            image: MOBILE_ILLUSTRATIONS.layerXray,
             title: 'Soi 1 chạm X-Ray',
             status: 'Sẵn sàng kiểm tra',
-            detail: 'Soi ảnh bill, mã VietQR & tin nhắn nghi ngờ',
+            detail: 'Soi ảnh bill, mã VietQR & link nghi ngờ',
             active: true,
             onPress: () => router.push('/xray'),
         },
         {
             id: 'l2',
             layer: 'Lớp 2',
+            image: MOBILE_ILLUSTRATIONS.layerVoice,
             title: 'Cảnh báo cuộc gọi',
-            status: extras.preferences.voiceAlertsEnabled
-                ? 'Đang bật loa Việt'
-                : 'Đang tắt loa',
-            detail: extras.preferences.blockOtpInCalls
-                ? 'Đang bật chặn nhắc đọc OTP khi nghe máy'
-                : 'Chạm để bật nhắc chặn đọc OTP',
-            active:
-                extras.preferences.voiceAlertsEnabled &&
-                extras.preferences.blockOtpInCalls,
-            onPress: () => setTab('shield'),
+            status: !primaryFamily
+                ? 'Chưa tạo gia đình · Chạm để thiết lập'
+                : primaryFamily.viewerRole === 'PARENT'
+                  ? extras.preferences.voiceAlertsEnabled
+                      ? 'Sẵn sàng · Loa cảnh báo tiếng Việt đang bật'
+                      : 'Sẵn sàng · Loa cảnh báo đang tắt'
+                  : 'Người bảo vệ · Hộp thư cảnh báo SOS',
+            detail:
+                primaryFamily?.viewerRole === 'GUARDIAN'
+                    ? 'Nhận cảnh báo SOS realtime khi người thân gặp cuộc gọi nguy hiểm'
+                    : 'Mở màn nghe cuộc gọi trực tiếp qua loa ngoài & cảnh báo giọng nói',
+            active: Boolean(primaryFamily),
+            onPress: openCallProtection,
         },
         {
             id: 'l3',
             layer: 'Lớp 3',
+            image: MOBILE_ILLUSTRATIONS.layerCosign,
             title: 'Vòng tròn Gia đình',
             status: extras.preferences.coSignAlertEnabled
-                ? `Ngưỡng ${formatVnd(extras.preferences.coSignThresholdVnd)}`
+                ? `Đồng duyệt từ ${formatVnd(extras.preferences.coSignThresholdVnd)}`
                 : 'Đang tạm tắt',
-            detail: `${extras.emergencyContacts.length} số khẩn cấp · ${extras.trustedAccounts.length} STK tin cậy`,
+            detail: `${families.length} gia đình · ${extras.emergencyContacts.length} số khẩn cấp`,
             active: extras.preferences.coSignAlertEnabled,
-            onPress: () => router.push('/family'),
+            onPress: openFamilyLayer,
         },
     ];
 
@@ -252,8 +291,16 @@ function ProfileHub({
                         {/* TAB 1: TỔNG QUAN (Matches Web /app/general) */}
                         {tab === 'overview' && (
                             <>
-                                {/* Welcome + Safety Score Card */}
-                                <Card className="gap-0 rounded-2xl border-border bg-card py-0">
+                                {/* Welcome + Subtle Family Banner + Safety Score Card */}
+                                <Card className="gap-0 overflow-hidden rounded-2xl border-border bg-card py-0">
+                                    <Image
+                                        source={
+                                            MOBILE_ILLUSTRATIONS.heroFamily
+                                        }
+                                        className="h-32 w-full bg-secondary"
+                                        resizeMode="cover"
+                                        accessibilityLabel="Minh họa gia đình KinShield an toàn"
+                                    />
                                     <CardContent className="gap-4 px-5 py-5">
                                         <View className="flex-row items-center gap-4">
                                             <Pressable
@@ -374,36 +421,44 @@ function ProfileHub({
                                         <Pressable
                                             key={item.id}
                                             onPress={item.onPress}
-                                            className="rounded-2xl border border-border bg-card p-4 active:opacity-85"
+                                            className="flex-row items-center gap-3.5 rounded-2xl border border-border bg-card p-3.5 active:opacity-85"
                                         >
-                                            <View className="flex-row items-center justify-between gap-2">
-                                                <Text className="text-sm font-bold text-foreground">
-                                                    {item.title}
-                                                </Text>
-                                                <View
-                                                    className={`rounded-md px-2 py-0.5 ${
-                                                        item.active
-                                                            ? 'bg-success'
-                                                            : 'bg-warning'
-                                                    }`}
-                                                >
-                                                    <Text
-                                                        className={`text-[11px] font-semibold ${
+                                            <Image
+                                                source={item.image}
+                                                className="size-16 rounded-xl bg-secondary"
+                                                resizeMode="cover"
+                                                accessibilityLabel={`Minh họa ${item.title}`}
+                                            />
+                                            <View className="flex-1">
+                                                <View className="flex-row items-center justify-between gap-2">
+                                                    <Text className="text-sm font-bold text-foreground">
+                                                        {item.title}
+                                                    </Text>
+                                                    <View
+                                                        className={`rounded-md px-2 py-0.5 ${
                                                             item.active
-                                                                ? 'text-success-foreground'
-                                                                : 'text-warning-foreground'
+                                                                ? 'bg-success'
+                                                                : 'bg-warning'
                                                         }`}
                                                     >
-                                                        {item.layer}
-                                                    </Text>
+                                                        <Text
+                                                            className={`text-[11px] font-semibold ${
+                                                                item.active
+                                                                    ? 'text-success-foreground'
+                                                                    : 'text-warning-foreground'
+                                                            }`}
+                                                        >
+                                                            {item.layer}
+                                                        </Text>
+                                                    </View>
                                                 </View>
+                                                <Text className="mt-0.5 text-xs font-semibold text-primary">
+                                                    {item.status}
+                                                </Text>
+                                                <Text className="mt-0.5 text-xs leading-4 text-muted-foreground">
+                                                    {item.detail}
+                                                </Text>
                                             </View>
-                                            <Text className="mt-1 text-xs font-semibold text-primary">
-                                                {item.status}
-                                            </Text>
-                                            <Text className="mt-1 text-xs leading-4 text-muted-foreground">
-                                                {item.detail}
-                                            </Text>
                                         </Pressable>
                                     ))}
                                 </View>
@@ -416,8 +471,8 @@ function ProfileHub({
                                                 Kho an toàn gia đình
                                             </CardTitle>
                                             <CardDescription className="text-xs">
-                                                Gọi nhanh người thân &amp; 5
-                                                nguyên tắc vàng.
+                                                Gọi nhanh người thân &amp; đối
+                                                chiếu STK tin cậy.
                                             </CardDescription>
                                         </View>
                                         <Button
@@ -465,31 +520,6 @@ function ProfileHub({
                                                     ))}
                                             </View>
                                         )}
-
-                                        <Pressable
-                                            onPress={() => setTab('academy')}
-                                            className="flex-row items-center justify-between rounded-xl border border-border bg-background px-3.5 py-3"
-                                        >
-                                            <View className="flex-1 pr-2">
-                                                <Text className="text-xs font-bold text-foreground">
-                                                    Cẩm nang 5 nguyên tắc vàng
-                                                </Text>
-                                                <Text className="text-xs text-muted-foreground">
-                                                    Đã ghi nhớ{' '}
-                                                    {
-                                                        extras
-                                                            .acknowledgedRuleIds
-                                                            .length
-                                                    }
-                                                    /
-                                                    {GOLDEN_SAFETY_RULES.length}{' '}
-                                                    nguyên tắc
-                                                </Text>
-                                            </View>
-                                            <Text className="text-xs font-bold text-primary">
-                                                Xem →
-                                            </Text>
-                                        </Pressable>
                                     </CardContent>
                                 </Card>
 
@@ -544,8 +574,10 @@ function ProfileHub({
                                 trustedAccountsCount={
                                     extras.trustedAccounts.length
                                 }
+                                primaryFamily={primaryFamily}
                                 onOpenXRay={() => router.push('/xray')}
-                                onOpenFamily={() => router.push('/family')}
+                                onOpenCallProtection={openCallProtection}
+                                onOpenFamily={openFamilyLayer}
                                 onOpenContacts={() => setTab('contacts')}
                                 onUpdatePreferences={updatePreferences}
                             />
@@ -566,18 +598,7 @@ function ProfileHub({
                             />
                         )}
 
-                        {/* TAB 4: CẨM NANG CHỐNG LỪA ĐẢO */}
-                        {tab === 'academy' && (
-                            <MobileAcademyTab
-                                largeText={largeText}
-                                acknowledgedRuleIds={extras.acknowledgedRuleIds}
-                                onToggleRule={toggleGoldenRule}
-                                onOpenXRay={() => router.push('/xray')}
-                                onOpenContacts={() => setTab('contacts')}
-                            />
-                        )}
-
-                        {/* TAB 5: HỒ SƠ & CÀI ĐẶT */}
+                        {/* TAB 4: HỒ SƠ & CÀI ĐẶT */}
                         {tab === 'settings' && (
                             <>
                                 <Card className="gap-0 rounded-2xl border-border bg-card py-0">
@@ -806,7 +827,6 @@ function ProfileHub({
                                     displayName={user.displayName}
                                     extras={extras}
                                     onUpdatePreferences={updatePreferences}
-                                    onToggleRule={toggleGoldenRule}
                                     onResetExtras={resetExtras}
                                 />
                             </>

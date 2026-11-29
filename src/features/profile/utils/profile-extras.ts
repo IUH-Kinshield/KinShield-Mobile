@@ -94,34 +94,6 @@ export const OFFICIAL_VN_HOTLINES = [
     },
 ] as const;
 
-export const GOLDEN_SAFETY_RULES = [
-    {
-        id: 'rule-no-otp',
-        title: 'Tuyệt đối không đọc 6 số OTP hay mật khẩu',
-        detail: 'Ngân hàng, Ví MoMo và cơ quan nhà nước không bao giờ gọi hỏi mã OTP.',
-    },
-    {
-        id: 'rule-no-apk',
-        title: 'Không cài tệp .apk gửi qua Zalo hoặc đường link lạ',
-        detail: 'Ứng dụng Dịch vụ công và VNeID chỉ tải từ CH Play hoặc App Store chính thức.',
-    },
-    {
-        id: 'rule-no-police-zalo',
-        title: 'Công an không làm việc hay yêu cầu chuyển tiền qua Zalo',
-        detail: 'Nếu bị hù dọa “vụ án mật, không kể với con”, hãy cúp máy và gọi ngay cho con.',
-    },
-    {
-        id: 'rule-check-balance',
-        title: 'Chỉ tin biến động số dư thật, không tin ảnh chụp bill',
-        detail: 'Ảnh biên lai chuyển khoản có thể bị sửa số tiền chỉ trong vài giây.',
-    },
-    {
-        id: 'rule-video-verify',
-        title: 'Gọi trực tiếp số thật của con khi nghe tin tai nạn gấp',
-        detail: 'Giọng nói có thể bị giả bằng AI — luôn gọi xác minh qua số quen thuộc.',
-    },
-] as const;
-
 export function createDefaultUserProfileExtras(
     displayName: string,
 ): UserProfileExtras {
@@ -252,7 +224,7 @@ export function computeSafetyScore(
                 extras.acknowledgedRuleIds.length >= 3 ||
                 extras.preferences.voiceAlertsEnabled,
             points: 10,
-            hint: 'Bật cảnh báo giọng nói hoặc ghi nhớ 3 nguyên tắc vàng.',
+            hint: 'Bật cảnh báo giọng nói tiếng Việt khi nghe cuộc gọi.',
         },
     ];
 

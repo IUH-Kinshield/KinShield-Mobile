@@ -1,6 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createCallStateDetector } from '@/features/call-protection/native/call-state-detector';
+import {
+    createCallStateDetector,
+    describeCallState,
+    isActiveCallState,
+} from '@/features/call-protection/native/call-state-detector';
 import type { CallInfo } from 'react-native-nitro-call-detector';
+
+vi.mock('react-native', () => ({
+    PermissionsAndroid: {
+        PERMISSIONS: { READ_PHONE_STATE: 'android.permission.READ_PHONE_STATE' },
+        RESULTS: { GRANTED: 'granted' },
+        request: vi.fn(async () => 'granted'),
+    },
+    Platform: { OS: 'android' },
+}));
 
 function makeDetector() {
     let onCall: ((call: CallInfo) => void) | undefined;
@@ -83,5 +96,29 @@ describe('optional call-state detector', () => {
         expect(onState).not.toHaveBeenCalledWith('+84912345678');
         stop();
         expect(native.unsubscribe).toHaveBeenCalledOnce();
+    });
+
+    it('reports active call status via isInCall when supported', () => {
+        const native = makeDetector();
+        const detector = createCallStateDetector(
+            'android',
+            { ...native.detector, isInCall: () => true },
+            vi.fn(async () => true),
+        );
+
+        expect(detector.isInCall()).toBe(true);
+    });
+
+    it('classifies active call states and returns Vietnamese guidance messages', () => {
+        expect(isActiveCallState('incoming')).toBe(true);
+        expect(isActiveCallState('dialing')).toBe(true);
+        expect(isActiveCallState('connected')).toBe(true);
+        expect(isActiveCallState('disconnected')).toBe(false);
+        expect(isActiveCallState(null)).toBe(false);
+
+        expect(describeCallState('incoming')).toContain('cuộc gọi đến');
+        expect(describeCallState('connected')).toContain('Bắt đầu nghe');
+        expect(describeCallState('disconnected')).toContain('kết thúc');
+        expect(describeCallState(null)).toBeNull();
     });
 });

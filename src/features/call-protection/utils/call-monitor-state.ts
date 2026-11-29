@@ -86,11 +86,16 @@ export function reduceCallMonitorState(
         case 'call-detected':
             return state;
         case 'consent-presented':
-            return state.phase === 'idle'
+            return state.phase === 'idle' ||
+                state.phase === 'stopped' ||
+                state.phase === 'degraded'
                 ? { ...state, phase: 'consent' }
                 : state;
         case 'consent-accepted':
-            return state.phase === 'consent' || state.phase === 'idle'
+            return state.phase === 'consent' ||
+                state.phase === 'idle' ||
+                state.phase === 'stopped' ||
+                state.phase === 'degraded'
                 ? {
                       ...state,
                       phase: 'permission',
