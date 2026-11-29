@@ -225,4 +225,26 @@ describe('call monitor state transitions', () => {
         expect(state.permissionGranted).toBe(true);
         expect(state.phase).toBe('idle');
     });
+
+    it('accepts analysis-received even if interim speech arrived while analyzing', () => {
+        let state = reduceCallMonitorState(listeningState(), {
+            type: 'transcript-finalized',
+        });
+        expect(state.phase).toBe('analyzing');
+
+        // Caller keeps talking while AI is still analyzing the previous chunk
+        state = reduceCallMonitorState(state, {
+            type: 'interim-transcript',
+            text: 'Chuyển tiền ngay trong 15 phút',
+        });
+        expect(state.phase).toBe('listening');
+
+        // Analysis for previous chunk arrives — must NOT be dropped
+        state = reduceCallMonitorState(state, {
+            type: 'analysis-received',
+            analysis: analysis(94, { alertStatus: 'confirmed' }),
+        });
+        expect(state.analysis?.riskScore).toBe(94);
+        expect(state.analysis?.level).toBe('LOCKDOWN');
+    });
 });

@@ -141,11 +141,11 @@ export function reduceCallMonitorState(
                   }
                 : state;
         case 'transcript-finalized':
-            return state.phase === 'listening'
+            return state.phase === 'listening' || state.phase === 'analyzing'
                 ? { ...state, phase: 'analyzing', analysis: null }
                 : state;
         case 'analysis-received':
-            return state.phase === 'analyzing'
+            return state.phase === 'analyzing' || state.phase === 'listening'
                 ? {
                       ...state,
                       phase: 'listening',

@@ -1,4 +1,4 @@
-// Thanh điều hướng đáy (Bottom Nav Bar) 5 mục trên Mobile, đồng bộ đầy đủ tính năng như Sidebar Web.
+// Thanh điều hướng đáy (Bottom Nav Bar) 3 mục gọn trên Mobile: Tổng quan, Bảo vệ (3 lớp), Cài đặt.
 import { Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColorScheme } from 'nativewind';
@@ -6,12 +6,11 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Text } from '@/components/ui/text';
 import { THEME } from '@/lib/theme';
 
-export type MobileNavTab = 'overview' | 'shield' | 'contacts' | 'settings';
+export type MobileNavTab = 'overview' | 'shield' | 'settings';
 
 interface MobileBottomNavProps {
     activeTab: MobileNavTab;
     onSelectTab: (tab: MobileNavTab) => void;
-    contactsCount: number;
 }
 
 function NavIcon({
@@ -56,24 +55,6 @@ function NavIcon({
                     <Path d="m9 12 2 2 4-4" />
                 </Svg>
             );
-        case 'contacts':
-            return (
-                <Svg
-                    width={20}
-                    height={20}
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke={color}
-                    strokeWidth={2}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                >
-                    <Path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                    <Circle cx="9" cy="7" r="4" />
-                    <Path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                    <Path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                </Svg>
-            );
         case 'settings':
             return (
                 <Svg
@@ -96,14 +77,12 @@ function NavIcon({
 const NAV_ITEMS: readonly { id: MobileNavTab; label: string }[] = [
     { id: 'overview', label: 'Tổng quan' },
     { id: 'shield', label: 'Bảo vệ' },
-    { id: 'contacts', label: 'Danh bạ' },
     { id: 'settings', label: 'Cài đặt' },
 ] as const;
 
 export function MobileBottomNav({
     activeTab,
     onSelectTab,
-    contactsCount,
 }: MobileBottomNavProps) {
     const { colorScheme } = useColorScheme();
     const palette = THEME[colorScheme ?? 'light'];
@@ -135,14 +114,6 @@ export function MobileBottomNav({
                                 }`}
                             >
                                 <NavIcon tab={item.id} color={color} />
-                                {item.id === 'contacts' &&
-                                    contactsCount > 0 && (
-                                        <View className="absolute -right-0.5 -top-0.5 min-w-4 items-center justify-center rounded-full bg-primary px-1">
-                                            <Text className="text-[9px] font-bold text-primary-foreground">
-                                                {contactsCount}
-                                            </Text>
-                                        </View>
-                                    )}
                             </View>
                             <Text
                                 numberOfLines={1}

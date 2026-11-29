@@ -1,11 +1,9 @@
 import type {
     AvatarFrameTone,
     AvatarPresetId,
-    EmergencyContact,
     FamilyRole,
     SafetyActivityItem,
     SafetyScoreSummary,
-    TrustedAccount,
     UserProfileExtras,
 } from '@/features/profile/types/profile-extras';
 
@@ -73,27 +71,6 @@ export const THRESHOLD_OPTIONS_VND = [
     20_000_000,
 ] as const;
 
-export const OFFICIAL_VN_HOTLINES = [
-    {
-        id: 'police-113',
-        name: 'Cảnh sát 113',
-        phone: '113',
-        note: 'Khẩn cấp 24/7 toàn quốc',
-    },
-    {
-        id: 'a05-hotline',
-        name: 'Tố giác lừa đảo (Bộ Công An)',
-        phone: '0692348560',
-        note: 'Cục An ninh mạng A05',
-    },
-    {
-        id: 'momo-support',
-        name: 'Tổng đài hỗ trợ MoMo',
-        phone: '1900545441',
-        note: 'Khóa ví & tra soát giao dịch',
-    },
-] as const;
-
 export function createDefaultUserProfileExtras(
     displayName: string,
 ): UserProfileExtras {
@@ -138,40 +115,6 @@ export function sanitizePhoneNumber(raw: string): string {
     return raw.replace(/[^\d+]/g, '').slice(0, 15);
 }
 
-export function validateEmergencyContact(input: {
-    name: string;
-    relation: string;
-    phone: string;
-}): string | null {
-    if (input.name.trim().length < 2) {
-        return 'Vui lòng nhập tên người thân (tối thiểu 2 ký tự).';
-    }
-    if (sanitizePhoneNumber(input.phone).length < 8) {
-        return 'Số điện thoại cần tối thiểu 8 chữ số.';
-    }
-    if (input.relation.trim().length === 0) {
-        return 'Vui lòng nhập mối quan hệ (VD: Con trai, Con gái).';
-    }
-    return null;
-}
-
-export function validateTrustedAccount(input: {
-    ownerName: string;
-    bankName: string;
-    accountNumber: string;
-}): string | null {
-    if (input.ownerName.trim().length < 2) {
-        return 'Vui lòng nhập tên chủ tài khoản.';
-    }
-    if (input.bankName.trim().length < 2) {
-        return 'Vui lòng nhập tên ngân hàng hoặc ví.';
-    }
-    if (input.accountNumber.replace(/\s+/g, '').length < 6) {
-        return 'Số tài khoản cần tối thiểu 6 ký tự.';
-    }
-    return null;
-}
-
 export function appendActivityLog(
     current: SafetyActivityItem[],
     message: string,
@@ -199,32 +142,20 @@ export function computeSafetyScore(
             done:
                 Boolean(extras.avatarCustomUri || extras.avatarPresetId) &&
                 extras.nickname.trim().length >= 2,
-            points: 15,
+            points: 25,
             hint: 'Đặt ảnh đại diện và tên gọi thân mật trong gia đình.',
-        },
-        {
-            done: extras.emergencyContacts.length > 0,
-            points: 20,
-            hint: 'Thêm ít nhất 1 số điện thoại người thân khẩn cấp.',
         },
         {
             done:
                 extras.preferences.coSignAlertEnabled &&
                 extras.preferences.coSignThresholdVnd > 0,
-            points: 15,
-            hint: 'Bật ngưỡng hỏi ý con khi chuyển khoản lớn.',
+            points: 25,
+            hint: 'Bật ngưỡng hỏi ý người thân khi chuyển khoản lớn (Lớp 3).',
         },
         {
-            done: extras.trustedAccounts.length > 0,
-            points: 15,
-            hint: 'Lưu ít nhất 1 số tài khoản người thân tin cậy.',
-        },
-        {
-            done:
-                extras.acknowledgedRuleIds.length >= 3 ||
-                extras.preferences.voiceAlertsEnabled,
-            points: 10,
-            hint: 'Bật cảnh báo giọng nói tiếng Việt khi nghe cuộc gọi.',
+            done: extras.preferences.voiceAlertsEnabled,
+            points: 25,
+            hint: 'Bật loa cảnh báo giọng nói tiếng Việt khi nghe cuộc gọi (Lớp 2).',
         },
     ];
 
@@ -252,33 +183,5 @@ export function computeSafetyScore(
         nextHint:
             firstPending?.hint ??
             'Tuyệt vời! Hồ sơ gia đình của bạn đã được bảo vệ tối đa.',
-    };
-}
-
-export function buildEmergencyContact(input: {
-    name: string;
-    relation: string;
-    phone: string;
-}): EmergencyContact {
-    return {
-        id: `ec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        name: input.name.trim(),
-        relation: input.relation.trim(),
-        phone: sanitizePhoneNumber(input.phone),
-    };
-}
-
-export function buildTrustedAccount(input: {
-    ownerName: string;
-    bankName: string;
-    accountNumber: string;
-    note: string;
-}): TrustedAccount {
-    return {
-        id: `ta-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        ownerName: input.ownerName.trim(),
-        bankName: input.bankName.trim(),
-        accountNumber: input.accountNumber.replace(/\s+/g, ''),
-        note: input.note.trim(),
     };
 }
