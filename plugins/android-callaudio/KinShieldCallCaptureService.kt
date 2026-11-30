@@ -14,6 +14,8 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -210,12 +212,14 @@ class KinShieldCallCaptureService : Service() {
     private fun buildSourceOrder(): List<AudioSourceOption> {
         val base = mutableListOf(
             AudioSourceOption("VOICE_RECOGNITION", MediaRecorder.AudioSource.VOICE_RECOGNITION),
-            AudioSourceOption("VOICE_COMMUNICATION", MediaRecorder.AudioSource.VOICE_COMMUNICATION),
-            AudioSourceOption("MIC", MediaRecorder.AudioSource.MIC),
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             base.add(AudioSourceOption("UNPROCESSED", MediaRecorder.AudioSource.UNPROCESSED))
         }
+        base.add(AudioSourceOption("CAMCORDER", MediaRecorder.AudioSource.CAMCORDER))
+        base.add(AudioSourceOption("MIC", MediaRecorder.AudioSource.MIC))
+        base.add(AudioSourceOption("VOICE_COMMUNICATION", MediaRecorder.AudioSource.VOICE_COMMUNICATION))
+
         val preferred = preferredSourceName?.uppercase()?.trim()
         if (!preferred.isNullOrEmpty()) {
             val match = base.firstOrNull { it.name == preferred }
@@ -225,6 +229,28 @@ class KinShieldCallCaptureService : Service() {
             }
         }
         return base
+    }
+
+    private fun disableAudioEffects(sessionId: Int): Pair<AcousticEchoCanceler?, NoiseSuppressor?> {
+        var aec: AcousticEchoCanceler? = null
+        var ns: NoiseSuppressor? = null
+        try {
+            if (AcousticEchoCanceler.isAvailable()) {
+                aec = AcousticEchoCanceler.create(sessionId)
+                aec?.enabled = false
+            }
+        } catch (_: Exception) {
+            aec = null
+        }
+        try {
+            if (NoiseSuppressor.isAvailable()) {
+                ns = NoiseSuppressor.create(sessionId)
+                ns?.enabled = false
+            }
+        } catch (_: Exception) {
+            ns = null
+        }
+        return Pair(aec, ns)
     }
 
     @SuppressLint("MissingPermission")
@@ -286,6 +312,8 @@ class KinShieldCallCaptureService : Service() {
                     continue
                 }
 
+                val (aecEffect, nsEffect) = disableAudioEffects(recorder.audioSessionId)
+
                 var startedOk = false
                 try {
                     recorder.startRecording()
@@ -295,6 +323,14 @@ class KinShieldCallCaptureService : Service() {
                 }
 
                 if (!startedOk) {
+                    try {
+                        aecEffect?.release()
+                    } catch (_: Exception) {
+                    }
+                    try {
+                        nsEffect?.release()
+                    } catch (_: Exception) {
+                    }
                     try {
                         recorder.release()
                     } catch (_: Exception) {
@@ -419,6 +455,14 @@ class KinShieldCallCaptureService : Service() {
 
                 try {
                     recorder.stop()
+                } catch (_: Exception) {
+                }
+                try {
+                    aecEffect?.release()
+                } catch (_: Exception) {
+                }
+                try {
+                    nsEffect?.release()
                 } catch (_: Exception) {
                 }
                 try {

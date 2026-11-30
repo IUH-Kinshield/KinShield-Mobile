@@ -18,6 +18,7 @@ import {
     openCallAppDetailsSettings,
     type CallAudioLevelEvent,
     type CallAudioNativeStatus,
+    type CallAudioSourcePreference,
 } from '@/features/call-protection/native/call-audio-accessibility';
 import { callSpeechRecognizer } from '@/features/call-protection/native/call-speech-recognizer';
 import {
@@ -35,6 +36,16 @@ import {
     reduceCallMonitorState,
 } from '@/features/call-protection/utils/call-monitor-state';
 import { canMonitorCall } from '@/features/call-protection/utils/call-protection-access';
+
+const AUDIO_SOURCE_OPTIONS: {
+    value: CallAudioSourcePreference;
+    label: string;
+}[] = [
+    { value: 'UNPROCESSED', label: 'UNPROCESSED (Tắt lọc loa)' },
+    { value: 'CAMCORDER', label: 'CAMCORDER (Mic phụ)' },
+    { value: 'VOICE_RECOGNITION', label: 'VOICE_RECOGNITION' },
+    { value: 'MIC', label: 'MIC' },
+];
 
 const INTERIM_FLUSH_MS = 3_000;
 const MIN_INTERIM_FLUSH_CHARS = 24;
@@ -147,6 +158,8 @@ export function CallMonitorScreen() {
     const [nativeAudioStatus, setNativeAudioStatus] =
         useState<CallAudioNativeStatus | null>(null);
     const [autoSpeakerphone, setAutoSpeakerphone] = useState(true);
+    const [preferredAudioSource, setPreferredAudioSource] =
+        useState<CallAudioSourcePreference>('UNPROCESSED');
     const [audioLevel, setAudioLevel] = useState<CallAudioLevelEvent | null>(
         null,
     );
@@ -161,6 +174,8 @@ export function CallMonitorScreen() {
     const autoStartedForCallRef = useRef(false);
     const usingBackgroundCaptureRef = useRef(false);
     const autoSpeakerphoneRef = useRef(true);
+    const preferredAudioSourceRef =
+        useRef<CallAudioSourcePreference>('UNPROCESSED');
     const interimFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
         null,
     );
@@ -198,6 +213,10 @@ export function CallMonitorScreen() {
     useEffect(() => {
         autoSpeakerphoneRef.current = autoSpeakerphone;
     }, [autoSpeakerphone]);
+
+    useEffect(() => {
+        preferredAudioSourceRef.current = preferredAudioSource;
+    }, [preferredAudioSource]);
 
     useEffect(() => {
         void refreshNativeAudioStatus();
@@ -457,6 +476,7 @@ export function CallMonitorScreen() {
                           handleRecognitionStatus,
                           {
                               autoSpeakerphone: autoSpeakerphoneRef.current,
+                              preferredSource: preferredAudioSourceRef.current,
                               onAudioLevel: (level) => {
                                   if (mounted.current) {
                                       setAudioLevel(level);
@@ -683,6 +703,33 @@ export function CallMonitorScreen() {
                                 {autoSpeakerphone ? 'Bật' : 'Tắt'}
                             </Text>
                         </Button>
+                    </View>
+                    <View className="gap-2">
+                        <Text className="text-xs font-semibold text-muted-foreground">
+                            Nguồn thu micro (thử đổi nếu máy lọc mất tiếng loa
+                            ngoài do AEC):
+                        </Text>
+                        <View className="flex-row flex-wrap gap-2">
+                            {AUDIO_SOURCE_OPTIONS.map((option) => (
+                                <Button
+                                    key={option.value}
+                                    variant={
+                                        preferredAudioSource === option.value
+                                            ? 'default'
+                                            : 'outline'
+                                    }
+                                    size="sm"
+                                    disabled={isActive}
+                                    onPress={() =>
+                                        setPreferredAudioSource(option.value)
+                                    }
+                                >
+                                    <Text className="text-xs">
+                                        {option.label}
+                                    </Text>
+                                </Button>
+                            ))}
+                        </View>
                     </View>
                     {!nativeAudioStatus?.accessibilityEnabled && (
                         <Button

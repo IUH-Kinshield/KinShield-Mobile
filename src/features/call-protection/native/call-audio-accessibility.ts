@@ -26,6 +26,12 @@ export type CallAudioNativeStatus = {
     activeCallPackage: string;
 };
 
+export type CallAudioSourcePreference =
+    | 'VOICE_RECOGNITION'
+    | 'UNPROCESSED'
+    | 'CAMCORDER'
+    | 'MIC';
+
 export type CallAudioLevelEvent = {
     rmsDb: number;
     peak: number;
@@ -158,6 +164,7 @@ export function createAccessibilityCallAudioRecognizer(
             onStatus: (status: CallSpeechStatus) => void,
             options?: {
                 autoSpeakerphone?: boolean;
+                preferredSource?: CallAudioSourcePreference;
                 onAudioLevel?: (level: CallAudioLevelEvent) => void;
                 onNativeStatus?: (event: CallAudioStatusEvent) => void;
             },
@@ -209,6 +216,9 @@ export function createAccessibilityCallAudioRecognizer(
             try {
                 await mod.startCallCapture({
                     autoSpeakerphone: options?.autoSpeakerphone ?? true,
+                    ...(options?.preferredSource
+                        ? { preferredSource: options.preferredSource }
+                        : {}),
                 });
                 active = true;
                 return 'started';
