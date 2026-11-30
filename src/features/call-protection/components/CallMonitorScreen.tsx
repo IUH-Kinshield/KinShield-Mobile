@@ -10,6 +10,15 @@ import {
 } from '@/features/family/hooks/family-context';
 import { useMobileProfileExtras } from '@/features/profile/hooks/use-profile-extras';
 import { useCallStateDetection } from '@/features/call-protection/hooks/use-call-state-detection';
+import {
+    accessibilityCallAudioRecognizer,
+    canUseAccessibilityPipeCapture,
+    getCallAudioAccessibilityStatus,
+    openCallAccessibilitySettings,
+    openCallAppDetailsSettings,
+    type CallAudioLevelEvent,
+    type CallAudioNativeStatus,
+} from '@/features/call-protection/native/call-audio-accessibility';
 import { callSpeechRecognizer } from '@/features/call-protection/native/call-speech-recognizer';
 import {
     describeCallState,
@@ -135,12 +144,23 @@ export function CallMonitorScreen() {
     );
     const [chunksAnalyzed, setChunksAnalyzed] = useState(0);
     const [busy, setBusy] = useState(false);
+    const [nativeAudioStatus, setNativeAudioStatus] =
+        useState<CallAudioNativeStatus | null>(null);
+    const [autoSpeakerphone, setAutoSpeakerphone] = useState(true);
+    const [audioLevel, setAudioLevel] = useState<CallAudioLevelEvent | null>(
+        null,
+    );
+    const [activeCaptureMode, setActiveCaptureMode] = useState<
+        'accessibility-pipe' | 'speech-recognizer' | null
+    >(null);
     const warningAudioRef = useRef(createCallWarningAudio());
     const sessionRef = useRef<ReturnType<typeof createCallMonitorSession> | null>(
         null,
     );
     const startingCaptureRef = useRef(false);
     const autoStartedForCallRef = useRef(false);
+    const usingBackgroundCaptureRef = useRef(false);
+    const autoSpeakerphoneRef = useRef(true);
     const interimFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
         null,
     );
@@ -166,6 +186,23 @@ export function CallMonitorScreen() {
         latestInterimRef.current = '';
     }, []);
 
+    const refreshNativeAudioStatus = useCallback(async () => {
+        if (Platform.OS !== 'android') return null;
+        const nextStatus = await getCallAudioAccessibilityStatus();
+        if (mounted.current) {
+            setNativeAudioStatus(nextStatus);
+        }
+        return nextStatus;
+    }, []);
+
+    useEffect(() => {
+        autoSpeakerphoneRef.current = autoSpeakerphone;
+    }, [autoSpeakerphone]);
+
+    useEffect(() => {
+        void refreshNativeAudioStatus();
+    }, [refreshNativeAudioStatus]);
+
     useEffect(() => {
         voiceAlertsEnabledRef.current = voiceAlertsEnabled;
         if (!voiceAlertsEnabled) {
@@ -178,7 +215,12 @@ export function CallMonitorScreen() {
         const warningAudio = warningAudioRef.current;
         const appState = AppState.addEventListener('change', (nextState) => {
             foreground.current = nextState === 'active';
+            if (nextState === 'active') {
+                void refreshNativeAudioStatus();
+                return;
+            }
             if (nextState !== 'background') return;
+            if (usingBackgroundCaptureRef.current) return;
             const activeSession = sessionRef.current;
             if (!activeSession) return;
             sessionRef.current = null;
@@ -197,9 +239,10 @@ export function CallMonitorScreen() {
             warningAudio.stop();
             const activeSession = sessionRef.current;
             sessionRef.current = null;
+            usingBackgroundCaptureRef.current = false;
             void activeSession?.stop();
         };
-    }, [clearInterimFlush]);
+    }, [clearInterimFlush, refreshNativeAudioStatus]);
 
     async function requestPermission() {
         setServiceError(null);
@@ -214,6 +257,7 @@ export function CallMonitorScreen() {
             dispatch({
                 type: granted ? 'permission-granted' : 'permission-denied',
             });
+            void refreshNativeAudioStatus();
         } catch {
             if (!mounted.current) return;
             setCaptureStatus('error');
@@ -234,14 +278,34 @@ export function CallMonitorScreen() {
         setWarningAudioStatus(warningAudioRef.current.stop());
         setStickyAlert(null);
         setChunksAnalyzed(0);
+        setAudioLevel(null);
         setBusy(true);
         setServiceError(null);
         setCaptureStatus('starting');
         dispatch({ type: 'start-requested' });
 
+        const latestNative = await refreshNativeAudioStatus();
+        const useAccessibilityPipe =
+            latestNative !== null &&
+            canUseAccessibilityPipeCapture(latestNative);
+        usingBackgroundCaptureRef.current = useAccessibilityPipe;
+        if (mounted.current) {
+            setActiveCaptureMode(
+                useAccessibilityPipe ? 'accessibility-pipe' : 'speech-recognizer',
+            );
+        }
+
         const session = createCallMonitorSession({
             familyId: family.id,
-            stopRecognition: () => callSpeechRecognizer.stop(),
+            allowBackgroundCapture: useAccessibilityPipe,
+            stopRecognition: () => {
+                usingBackgroundCaptureRef.current = false;
+                if (useAccessibilityPipe) {
+                    accessibilityCallAudioRecognizer.stop();
+                } else {
+                    callSpeechRecognizer.stop();
+                }
+            },
             onStatus: (status) => {
                 if (!mounted.current) return;
                 if (status === 'server-session')
@@ -252,12 +316,18 @@ export function CallMonitorScreen() {
                 }
                 if (status === 'degraded') {
                     sessionRef.current = null;
+                    usingBackgroundCaptureRef.current = false;
+                    setActiveCaptureMode(null);
+                    setAudioLevel(null);
                     clearInterimFlush();
                     dispatch({ type: 'monitor-degraded' });
                     setWarningAudioStatus(warningAudioRef.current.stop());
                 }
                 if (status === 'stopped') {
                     sessionRef.current = null;
+                    usingBackgroundCaptureRef.current = false;
+                    setActiveCaptureMode(null);
+                    setAudioLevel(null);
                     clearInterimFlush();
                     setStickyAlert(null);
                     setChunksAnalyzed(0);
@@ -305,76 +375,99 @@ export function CallMonitorScreen() {
         let startFailure: CaptureStatus = 'error';
         try {
             await session.start(async (onFinalized, onInterrupted, onInterim) => {
-                const result = await callSpeechRecognizer.start(
-                    ({ transcript, isFinal }) => {
-                        if (!mounted.current) return;
-                        if (
-                            Date.now() < echoSuppressUntilRef.current &&
-                            isSelfWarningEcho(
-                                transcript,
-                                lastSpokenWarningRef.current,
-                            )
-                        ) {
-                            return;
+                const handleTranscriptResult = ({
+                    transcript,
+                    isFinal,
+                }: {
+                    transcript: string;
+                    isFinal: boolean;
+                }) => {
+                    if (!mounted.current) return;
+                    if (
+                        Date.now() < echoSuppressUntilRef.current &&
+                        isSelfWarningEcho(
+                            transcript,
+                            lastSpokenWarningRef.current,
+                        )
+                    ) {
+                        return;
+                    }
+                    if (isFinal) {
+                        if (interimFlushTimerRef.current) {
+                            clearTimeout(interimFlushTimerRef.current);
+                            interimFlushTimerRef.current = null;
                         }
-                        if (isFinal) {
-                            if (interimFlushTimerRef.current) {
-                                clearTimeout(interimFlushTimerRef.current);
-                                interimFlushTimerRef.current = null;
-                            }
-                            const delta = extractUnsentDelta(
-                                transcript,
-                                flushedPrefixRef.current,
-                            );
-                            flushedPrefixRef.current = '';
-                            latestInterimRef.current = '';
-                            if (delta) {
-                                dispatch({ type: 'transcript-finalized' });
-                                onFinalized(delta);
-                            }
-                        } else {
-                            latestInterimRef.current = transcript;
-                            dispatch({
-                                type: 'interim-transcript',
-                                text: transcript,
-                            });
-                            onInterim(transcript);
+                        const delta = extractUnsentDelta(
+                            transcript,
+                            flushedPrefixRef.current,
+                        );
+                        flushedPrefixRef.current = '';
+                        latestInterimRef.current = '';
+                        if (delta) {
+                            dispatch({ type: 'transcript-finalized' });
+                            onFinalized(delta);
+                        }
+                    } else {
+                        latestInterimRef.current = transcript;
+                        dispatch({
+                            type: 'interim-transcript',
+                            text: transcript,
+                        });
+                        onInterim(transcript);
 
-                            const delta = extractUnsentDelta(
-                                transcript,
-                                flushedPrefixRef.current,
-                            );
-                            if (
-                                delta.length >= MIN_INTERIM_FLUSH_CHARS &&
-                                !interimFlushTimerRef.current
-                            ) {
-                                interimFlushTimerRef.current = setTimeout(() => {
-                                    interimFlushTimerRef.current = null;
-                                    if (!mounted.current || !sessionRef.current)
-                                        return;
-                                    const currentFull =
-                                        latestInterimRef.current.trim();
-                                    const toSend = extractUnsentDelta(
-                                        currentFull,
-                                        flushedPrefixRef.current,
-                                    );
-                                    if (!toSend) return;
-                                    flushedPrefixRef.current = currentFull;
-                                    dispatch({ type: 'transcript-finalized' });
-                                    onFinalized(toSend);
-                                }, INTERIM_FLUSH_MS);
-                            }
+                        const delta = extractUnsentDelta(
+                            transcript,
+                            flushedPrefixRef.current,
+                        );
+                        if (
+                            delta.length >= MIN_INTERIM_FLUSH_CHARS &&
+                            !interimFlushTimerRef.current
+                        ) {
+                            interimFlushTimerRef.current = setTimeout(() => {
+                                interimFlushTimerRef.current = null;
+                                if (!mounted.current || !sessionRef.current)
+                                    return;
+                                const currentFull =
+                                    latestInterimRef.current.trim();
+                                const toSend = extractUnsentDelta(
+                                    currentFull,
+                                    flushedPrefixRef.current,
+                                );
+                                if (!toSend) return;
+                                flushedPrefixRef.current = currentFull;
+                                dispatch({ type: 'transcript-finalized' });
+                                onFinalized(toSend);
+                            }, INTERIM_FLUSH_MS);
                         }
-                    },
-                    (status) => {
-                        if (mounted.current) {
-                            setServiceError(
-                                serviceErrorMessage(status.toUpperCase()),
-                            );
-                        }
-                        onInterrupted();
-                    },
-                );
+                    }
+                };
+
+                const handleRecognitionStatus = (status: string) => {
+                    if (mounted.current) {
+                        setServiceError(
+                            serviceErrorMessage(status.toUpperCase()),
+                        );
+                    }
+                    onInterrupted();
+                };
+
+                const result = useAccessibilityPipe
+                    ? await accessibilityCallAudioRecognizer.start(
+                          handleTranscriptResult,
+                          handleRecognitionStatus,
+                          {
+                              autoSpeakerphone: autoSpeakerphoneRef.current,
+                              onAudioLevel: (level) => {
+                                  if (mounted.current) {
+                                      setAudioLevel(level);
+                                  }
+                              },
+                          },
+                      )
+                    : await callSpeechRecognizer.start(
+                          handleTranscriptResult,
+                          handleRecognitionStatus,
+                      );
                 if (result !== 'started') {
                     if (result === 'permission-denied') {
                         startFailure = 'permission-denied';
@@ -387,7 +480,10 @@ export function CallMonitorScreen() {
             });
             if (mounted.current) setCaptureStatus('idle');
         } catch {
+            usingBackgroundCaptureRef.current = false;
             if (mounted.current) {
+                setActiveCaptureMode(null);
+                setAudioLevel(null);
                 setCaptureStatus(startFailure);
                 dispatch({ type: 'monitor-degraded' });
             }
@@ -399,6 +495,9 @@ export function CallMonitorScreen() {
 
     async function stopCapture() {
         clearInterimFlush();
+        usingBackgroundCaptureRef.current = false;
+        setActiveCaptureMode(null);
+        setAudioLevel(null);
         setStickyAlert(null);
         setChunksAnalyzed(0);
         dispatch({ type: 'stop-requested' });
@@ -477,6 +576,11 @@ export function CallMonitorScreen() {
         displayedAnalysis.riskScore >= 75 &&
         displayedAnalysis.audioStatus === 'available' &&
         isValidCallAudio(displayedAnalysis.audio);
+    const isAndroidAccessibilityReady =
+        nativeAudioStatus !== null &&
+        canUseAccessibilityPipeCapture(nativeAudioStatus);
+    const showAndroidOneDeviceCard =
+        Platform.OS === 'android' && nativeAudioStatus?.supported === true;
 
     if (!canMonitorCall(family.viewerRole)) {
         return <Redirect href="/family" />;
@@ -516,13 +620,84 @@ export function CallMonitorScreen() {
                     • Tự phát loa giọng nói cảnh báo (≥ 75đ):{' '}
                     {voiceAlertsEnabled ? 'Đang bật' : 'Đang tắt'}
                 </Text>
+                {showAndroidOneDeviceCard && (
+                    <Text className="text-sm text-muted-foreground">
+                        • Chế độ nghe 1 máy (Trợ năng + AudioRecord):{' '}
+                        {isAndroidAccessibilityReady
+                            ? 'Sẵn sàng (chạy nền khi đang gọi)'
+                            : nativeAudioStatus?.accessibilityEnabled
+                              ? 'Đã bật Trợ năng (cần Android 13+ để pipe STT)'
+                              : 'Chưa bật quyền Trợ năng'}
+                    </Text>
+                )}
                 <Text className="text-xs text-muted-foreground">
-                    Lưu ý Android: khi gọi Zalo/SIM trên cùng 1 máy, hệ điều
-                    hành có thể khóa micro cho ứng dụng gọi điện. Hãy bật Loa
-                    ngoài hoặc đặt 1 máy KinShield ngay cạnh để thu lời thoại ổn
-                    định.
+                    Lưu ý Android: hãy bật Loa ngoài khi nghe cuộc gọi. Nếu đã
+                    bật Chế độ nghe 1 máy (Trợ năng) bên dưới, KinShield dùng
+                    AudioRecord (VOICE_RECOGNITION) chạy nền ngay cả khi bạn
+                    chuyển sang màn hình gọi điện / Zalo.
                 </Text>
             </View>
+
+            {showAndroidOneDeviceCard && (
+                <View className="gap-3 rounded-2xl border border-border bg-card p-4">
+                    <Text className="font-semibold">
+                        Chế độ nghe 1 máy Android (Accessibility + AudioRecord)
+                    </Text>
+                    <Text className="text-sm text-muted-foreground">
+                        Dùng dịch vụ Trợ năng và ForegroundService (microphone)
+                        để thu âm từ loa ngoài bằng nguồn VOICE_RECOGNITION khi
+                        cuộc gọi SIM hoặc Zalo đang diễn ra trên cùng 1 máy.
+                    </Text>
+                    <Text className="text-xs text-muted-foreground">
+                        • Android API: {nativeAudioStatus?.androidApiLevel ?? 0}{' '}
+                        · Pipe STT:{' '}
+                        {nativeAudioStatus?.supportsAudioSourcePipe
+                            ? 'Hỗ trợ'
+                            : 'Cần Android 13+'}
+                    </Text>
+                    <View className="flex-row flex-wrap gap-2">
+                        <Button
+                            variant={
+                                nativeAudioStatus?.accessibilityEnabled
+                                    ? 'outline'
+                                    : 'default'
+                            }
+                            className="h-auto min-h-11"
+                            onPress={() => void openCallAccessibilitySettings()}
+                        >
+                            <Text>
+                                {nativeAudioStatus?.accessibilityEnabled
+                                    ? 'Đã bật Trợ năng · Cài đặt'
+                                    : 'Bật Trợ năng (Accessibility)'}
+                            </Text>
+                        </Button>
+                        <Button
+                            variant="outline"
+                            className="h-auto min-h-11"
+                            onPress={() =>
+                                setAutoSpeakerphone((prev) => !prev)
+                            }
+                        >
+                            <Text>
+                                Tự bật loa ngoài:{' '}
+                                {autoSpeakerphone ? 'Bật' : 'Tắt'}
+                            </Text>
+                        </Button>
+                    </View>
+                    {!nativeAudioStatus?.accessibilityEnabled && (
+                        <Button
+                            variant="ghost"
+                            className="h-auto min-h-10 justify-start px-0"
+                            onPress={() => void openCallAppDetailsSettings()}
+                        >
+                            <Text className="text-xs text-primary underline">
+                                Bị khóa mờ trên Android 13–15? Mở Thông tin ứng
+                                dụng → dấu 3 chấm → Cho phép cài đặt bị hạn chế
+                            </Text>
+                        </Button>
+                    )}
+                </View>
+            )}
 
             {isNativeCallDetectionSupported && (
                 <View className="gap-3 rounded-2xl border border-border bg-card p-4">
@@ -667,8 +842,39 @@ export function CallMonitorScreen() {
                 )}
                 {(state.phase === 'listening' || state.phase === 'analyzing') && (
                     <Text accessibilityLiveRegion="polite" className="text-sm text-primary">
-                        Mic đang hoạt động · Bật loa ngoài để nghe rõ người gọi.
+                        {activeCaptureMode === 'accessibility-pipe'
+                            ? 'Chế độ 1 máy (Accessibility + AudioRecord) đang chạy nền · Giữ loa ngoài để nghe rõ người gọi.'
+                            : 'Mic đang hoạt động · Bật loa ngoài để nghe rõ người gọi.'}
                     </Text>
+                )}
+                {isActive && audioLevel && (
+                    <View
+                        className={`gap-1 rounded-xl border p-3 ${
+                            audioLevel.isSilencedByOs
+                                ? 'border-destructive bg-destructive/10'
+                                : 'border-border bg-background'
+                        }`}
+                    >
+                        <Text className="text-xs font-semibold">
+                            Đo tín hiệu mic thực tế (Probe):{' '}
+                            {audioLevel.audioSource} · {audioLevel.audioMode} ·{' '}
+                            {Math.round(audioLevel.rmsDb)} dB
+                        </Text>
+                        {audioLevel.isSilencedByOs ? (
+                            <Text className="text-xs text-destructive">
+                                Hệ điều hành trên máy này đang trả âm thanh câm
+                                (0x00 / isClientSilenced) trong cuộc gọi. Hãy
+                                tăng âm lượng loa ngoài hoặc dùng 1 máy phụ cạnh
+                                bên.
+                            </Text>
+                        ) : (
+                            <Text className="text-xs text-muted-foreground">
+                                Đang thu âm thật (peak: {audioLevel.peak}) · STT
+                                pipe:{' '}
+                                {audioLevel.sttActive ? 'Đang chạy' : 'Tạm dừng'}
+                            </Text>
+                        )}
+                    </View>
                 )}
             </View>
 

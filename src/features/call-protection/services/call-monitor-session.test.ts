@@ -470,4 +470,51 @@ describe('call monitor session transport', () => {
         expect(values.onStatus).toHaveBeenLastCalledWith('degraded');
         expect(harness.socket.disconnect).toHaveBeenCalledOnce();
     });
+
+    it('keeps streaming transcripts in background when allowBackgroundCapture is true', async () => {
+        const onStatus = vi.fn();
+        const onAnalysis = vi.fn();
+        const stopRecognition = vi.fn();
+        const session = createCallMonitorSession({
+            familyId: 'family-a',
+            onStatus,
+            onAnalysis,
+            stopRecognition,
+            allowBackgroundCapture: true,
+        });
+        const startRecognition = vi.fn(
+            async (
+                onFinalizedTranscript: (text: string) => void,
+                onInterrupted: () => void,
+            ) => {
+                harness.onFinalizedTranscript = onFinalizedTranscript;
+                harness.onInterrupted = onInterrupted;
+            },
+        );
+
+        const pending = session.start(startRecognition);
+        await vi.waitFor(() =>
+            expect(harness.socket.connect).toHaveBeenCalledOnce(),
+        );
+        fire('connect');
+        await vi.waitFor(() =>
+            expect(harness.socket.emit).toHaveBeenCalledWith('call.start', {}),
+        );
+        fire('call.started', { sessionId: 'session-bg', nextSequence: 0 });
+        await pending;
+
+        harness.appStateListener?.('background');
+        expect(stopRecognition).not.toHaveBeenCalled();
+        expect(harness.socket.disconnect).not.toHaveBeenCalled();
+
+        harness.onFinalizedTranscript?.('Chuyển tiền ngay vào tài khoản tạm giữ');
+        expect(harness.socket.emit).toHaveBeenCalledWith('call.chunk', {
+            sessionId: 'session-bg',
+            sequence: 0,
+            transcriptChunk: 'Chuyển tiền ngay vào tài khoản tạm giữ',
+        });
+
+        await session.stop();
+        expect(stopRecognition).toHaveBeenCalledOnce();
+    });
 });

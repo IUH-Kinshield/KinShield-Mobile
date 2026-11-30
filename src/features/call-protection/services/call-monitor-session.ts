@@ -39,6 +39,7 @@ type CallMonitorSessionOptions = {
     onAnalysis: (analysis: CallAnalysisEvent) => void;
     onError?: (code: string) => void;
     stopRecognition: () => void;
+    allowBackgroundCapture?: boolean;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -127,6 +128,7 @@ export function createCallMonitorSession({
     onAnalysis: notifyAnalysis,
     onError,
     stopRecognition,
+    allowBackgroundCapture = false,
 }: CallMonitorSessionOptions) {
     let socket: ReturnType<typeof io> | undefined;
     let sessionId: string | undefined;
@@ -148,7 +150,7 @@ export function createCallMonitorSession({
 
     const isCurrent = () =>
         !disposed &&
-        foreground &&
+        (allowBackgroundCapture || foreground) &&
         currentRevision === getSessionRevision();
 
     function removeListeners() {
@@ -366,7 +368,9 @@ export function createCallMonitorSession({
         if (started || disposed) throw new Error('Call monitor session already started.');
         started = true;
         currentRevision = getSessionRevision();
-        if (!foreground) throw new Error('Call monitoring requires foreground state.');
+        if (!allowBackgroundCapture && !foreground) {
+            throw new Error('Call monitoring requires foreground state.');
+        }
         const origin = process.env.EXPO_PUBLIC_WS_URL?.replace(/\/+$/, '');
         if (!origin) throw new Error('EXPO_PUBLIC_WS_URL is required.');
 
@@ -409,7 +413,7 @@ export function createCallMonitorSession({
             'change',
             (state) => {
                 foreground = state === 'active';
-                if (!foreground) stop('stopped');
+                if (!allowBackgroundCapture && !foreground) stop('stopped');
             },
         ).remove;
         unsubscribeSession = subscribeSessionRevision(() => stop('stopped'));

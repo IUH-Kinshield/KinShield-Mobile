@@ -26,9 +26,11 @@
       "permissions": [
         "android.permission.READ_PHONE_STATE",
         "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
         "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
       ],
@@ -102,7 +104,8 @@
           "enableBackgroundPlayback": false
         }
       ],
-      "./plugins/withKinShieldChatGuard"
+      "./plugins/withKinShieldChatGuard",
+      "./plugins/withKinShieldCallAudio"
     ],
     "experiments": {
       "typedRoutes": true,
