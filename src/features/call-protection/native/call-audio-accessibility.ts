@@ -89,10 +89,6 @@ function getNativeModule(): NativeCallAudioModule | null {
     return mod ?? null;
 }
 
-export function isAccessibilityCallAudioSupported(): boolean {
-    return getNativeModule() !== null;
-}
-
 export function canUseAccessibilityPipeCapture(
     status: CallAudioNativeStatus,
 ): boolean {
@@ -128,16 +124,6 @@ export async function openCallAppDetailsSettings(): Promise<boolean> {
     if (!mod) return false;
     try {
         return await mod.openAppDetailsSettings();
-    } catch {
-        return false;
-    }
-}
-
-export async function setCallSpeakerphone(enabled: boolean): Promise<boolean> {
-    const mod = getNativeModule();
-    if (!mod) return false;
-    try {
-        return await mod.setSpeakerphone(enabled);
     } catch {
         return false;
     }
