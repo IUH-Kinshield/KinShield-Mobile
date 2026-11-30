@@ -22,6 +22,7 @@ import {
     createInitialCallMonitorState,
     isValidCallAudio,
     mapCallIntervention,
+    shouldStartAutoCallMonitoring,
     reduceCallMonitorState,
 } from '@/features/call-protection/utils/call-monitor-state';
 import { canMonitorCall } from '@/features/call-protection/utils/call-protection-access';
@@ -138,6 +139,8 @@ export function CallMonitorScreen() {
     const sessionRef = useRef<ReturnType<typeof createCallMonitorSession> | null>(
         null,
     );
+    const startingCaptureRef = useRef(false);
+    const autoStartedForCallRef = useRef(false);
     const interimFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
         null,
     );
@@ -198,10 +201,6 @@ export function CallMonitorScreen() {
         };
     }, [clearInterimFlush]);
 
-    if (!canMonitorCall(family.viewerRole)) {
-        return <Redirect href="/family" />;
-    }
-
     async function requestPermission() {
         setServiceError(null);
         setCaptureStatus('requesting-permission');
@@ -223,7 +222,14 @@ export function CallMonitorScreen() {
     }
 
     async function startCapture() {
-        if (!state.consentAccepted || !state.permissionGranted || busy) return;
+        if (
+            !state.consentAccepted ||
+            !state.permissionGranted ||
+            busy ||
+            startingCaptureRef.current ||
+            sessionRef.current
+        ) return;
+        startingCaptureRef.current = true;
         clearInterimFlush();
         setWarningAudioStatus(warningAudioRef.current.stop());
         setStickyAlert(null);
@@ -386,6 +392,7 @@ export function CallMonitorScreen() {
                 dispatch({ type: 'monitor-degraded' });
             }
         } finally {
+            startingCaptureRef.current = false;
             if (mounted.current) setBusy(false);
         }
     }
@@ -400,6 +407,42 @@ export function CallMonitorScreen() {
         sessionRef.current = null;
         await activeSession?.stop();
     }
+
+    const startCaptureHandlerRef = useRef(startCapture);
+    const stopCaptureHandlerRef = useRef(stopCapture);
+    useEffect(() => {
+        startCaptureHandlerRef.current = startCapture;
+        stopCaptureHandlerRef.current = stopCapture;
+    });
+
+    useEffect(() => {
+        if (callDetection.callState === 'disconnected') {
+            autoStartedForCallRef.current = false;
+            if (sessionRef.current || startingCaptureRef.current) {
+                void stopCaptureHandlerRef.current();
+            }
+            return;
+        }
+
+        if (!shouldStartAutoCallMonitoring({
+            callState: callDetection.callState,
+            detectionEnabled: callDetection.status === 'enabled',
+            consentAccepted: state.consentAccepted,
+            permissionGranted: state.permissionGranted,
+            alreadyStartedForCall: autoStartedForCallRef.current,
+        })) {
+            return;
+        }
+
+        autoStartedForCallRef.current = true;
+        void startCaptureHandlerRef.current();
+    }, [
+        callDetection.callState,
+        callDetection.status,
+        state.consentAccepted,
+        state.permissionGranted,
+        state.phase,
+    ]);
 
     const displayedAnalysis = state.analysis ?? stickyAlert;
 
@@ -435,6 +478,10 @@ export function CallMonitorScreen() {
         displayedAnalysis.audioStatus === 'available' &&
         isValidCallAudio(displayedAnalysis.audio);
 
+    if (!canMonitorCall(family.viewerRole)) {
+        return <Redirect href="/family" />;
+    }
+
     return (
         <FamilyPage>
             <View className="gap-2">
@@ -446,7 +493,8 @@ export function CallMonitorScreen() {
                 </Text>
                 <Text className="text-base text-muted-foreground">
                     Bật loa ngoài khi nghe cuộc gọi. Hệ thống chỉ bắt đầu khi
-                    bạn đồng ý, cấp quyền và nhấn Bắt đầu nghe.
+                    bạn đã đồng ý, cấp quyền và bật nhận biết cuộc gọi. Khi
+                    phát hiện cuộc gọi kết nối, KinShield tự bắt đầu nghe.
                 </Text>
             </View>
 
@@ -482,9 +530,10 @@ export function CallMonitorScreen() {
                         Nhận biết cuộc gọi trên thiết bị (tùy chọn)
                     </Text>
                     <Text className="text-sm text-muted-foreground">
-                        Tự nhận biết khi có cuộc gọi đến hoặc đang gọi để nhắc
-                        bạn bật loa ngoài. Không tự động ghi âm hay gửi dữ liệu
-                        khi bạn chưa nhấn Bắt đầu.
+                            Tự nhận biết cuộc gọi và bắt đầu nghe khi cuộc gọi
+                            kết nối, nếu bạn đã đồng ý và cấp quyền. Bật loa
+                            ngoài để mic nghe rõ người gọi. Mic chỉ hoạt động khi
+                            KinShield đang mở.
                     </Text>
                     {callStateGuidance && (
                         <View
@@ -562,7 +611,7 @@ export function CallMonitorScreen() {
                 ) : (
                     <Text accessibilityLiveRegion="polite">
                         Bạn đã đồng ý. Chỉ bản chép lời đã che mới được gửi khi
-                        bạn nhấn Bắt đầu.
+                        cuộc gọi kết nối trong lúc nhận biết cuộc gọi đang bật.
                     </Text>
                 )}
             </View>
@@ -600,9 +649,9 @@ export function CallMonitorScreen() {
                         onPress={() => void startCapture()}
                     >
                         <Text>
-                            {state.phase === 'degraded' ||
+                            {hasActiveCall || state.phase === 'degraded' ||
                             state.phase === 'stopped'
-                                ? 'Thử lại'
+                                ? 'Bắt đầu nghe / thử lại'
                                 : 'Bắt đầu nghe'}
                         </Text>
                     </Button>
@@ -615,6 +664,11 @@ export function CallMonitorScreen() {
                     >
                         <Text>Dừng và xóa dữ liệu tạm</Text>
                     </Button>
+                )}
+                {(state.phase === 'listening' || state.phase === 'analyzing') && (
+                    <Text accessibilityLiveRegion="polite" className="text-sm text-primary">
+                        Mic đang hoạt động · Bật loa ngoài để nghe rõ người gọi.
+                    </Text>
                 )}
             </View>
 

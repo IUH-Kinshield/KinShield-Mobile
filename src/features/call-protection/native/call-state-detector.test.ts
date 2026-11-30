@@ -117,7 +117,8 @@ describe('optional call-state detector', () => {
         expect(isActiveCallState(null)).toBe(false);
 
         expect(describeCallState('incoming')).toContain('cuộc gọi đến');
-        expect(describeCallState('connected')).toContain('Bắt đầu nghe');
+        expect(describeCallState('incoming')).toContain('tự bắt đầu nghe');
+        expect(describeCallState('connected')).toContain('loa ngoài');
         expect(describeCallState('disconnected')).toContain('kết thúc');
         expect(describeCallState(null)).toBeNull();
     });
