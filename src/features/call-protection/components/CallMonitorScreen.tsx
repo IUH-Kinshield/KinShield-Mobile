@@ -1,7 +1,20 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Platform, View } from 'react-native';
+import {
+    ActivityIndicator,
+    AppState,
+    Platform,
+    Pressable,
+    View,
+} from 'react-native';
 import { Redirect } from 'expo-router';
 import { Button } from '@/components/ui/button';
+import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+} from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
 import { FamilyPage } from '@/features/family/components/FamilyPage';
 import {
@@ -158,6 +171,7 @@ export function CallMonitorScreen() {
     const [nativeAudioStatus, setNativeAudioStatus] =
         useState<CallAudioNativeStatus | null>(null);
     const [autoSpeakerphone, setAutoSpeakerphone] = useState(true);
+    const [showAdvancedAndroid, setShowAdvancedAndroid] = useState(false);
     const [preferredAudioSource, setPreferredAudioSource] =
         useState<CallAudioSourcePreference>('UNPROCESSED');
     const [audioLevel, setAudioLevel] = useState<CallAudioLevelEvent | null>(
@@ -608,155 +622,323 @@ export function CallMonitorScreen() {
 
     return (
         <FamilyPage>
-            <View className="gap-2">
-                <Text className="text-xs font-extrabold uppercase tracking-wider text-primary">
-                    Lớp 2 · Can thiệp giọng nói Voice AI
-                </Text>
-                <Text accessibilityRole="header" className="text-3xl font-bold">
-                    Bảo vệ cuộc gọi
-                </Text>
-                <Text className="text-base text-muted-foreground">
-                    Bật loa ngoài khi nghe cuộc gọi. Hệ thống chỉ bắt đầu khi
-                    bạn đã đồng ý, cấp quyền và bật nhận biết cuộc gọi. Khi
-                    phát hiện cuộc gọi kết nối, KinShield tự bắt đầu nghe.
-                </Text>
-            </View>
-
-            <View className="gap-2 rounded-2xl border border-border bg-card p-4">
-                <Text className="font-semibold">Trạng thái quyền &amp; loa</Text>
-                <Text className="text-sm text-muted-foreground">
-                    • Micro &amp; nhận dạng giọng nói:{' '}
-                    {state.permissionGranted ? 'Đã cấp quyền' : 'Chưa cấp quyền'}
-                </Text>
-                {isNativeCallDetectionSupported && (
-                    <Text className="text-sm text-muted-foreground">
-                        • Nhận biết cuộc gọi (tùy chọn):{' '}
-                        {callDetection.status === 'enabled'
-                            ? 'Đang bật'
-                            : 'Chưa bật'}
-                    </Text>
-                )}
-                <Text className="text-sm text-muted-foreground">
-                    • Tự phát loa giọng nói cảnh báo (≥ 75đ):{' '}
-                    {voiceAlertsEnabled ? 'Đang bật' : 'Đang tắt'}
-                </Text>
-                {showAndroidOneDeviceCard && (
-                    <Text className="text-sm text-muted-foreground">
-                        • Chế độ nghe 1 máy (Trợ năng + AudioRecord):{' '}
-                        {isAndroidAccessibilityReady
-                            ? 'Sẵn sàng (chạy nền khi đang gọi)'
-                            : nativeAudioStatus?.accessibilityEnabled
-                              ? 'Đã bật Trợ năng (cần Android 13+ để pipe STT)'
-                              : 'Chưa bật quyền Trợ năng'}
-                    </Text>
-                )}
-                <Text className="text-xs text-muted-foreground">
-                    Lưu ý Android: hãy bật Loa ngoài khi nghe cuộc gọi. Nếu đã
-                    bật Chế độ nghe 1 máy (Trợ năng) bên dưới, KinShield dùng
-                    AudioRecord (VOICE_RECOGNITION) chạy nền ngay cả khi bạn
-                    chuyển sang màn hình gọi điện / Zalo.
-                </Text>
-            </View>
-
-            {showAndroidOneDeviceCard && (
-                <View className="gap-3 rounded-2xl border border-border bg-card p-4">
-                    <Text className="font-semibold">
-                        Chế độ nghe 1 máy Android (Accessibility + AudioRecord)
-                    </Text>
-                    <Text className="text-sm text-muted-foreground">
-                        Dùng dịch vụ Trợ năng và ForegroundService (microphone)
-                        để thu âm từ loa ngoài bằng nguồn VOICE_RECOGNITION khi
-                        cuộc gọi SIM hoặc Zalo đang diễn ra trên cùng 1 máy.
-                    </Text>
-                    <Text className="text-xs text-muted-foreground">
-                        • Android API: {nativeAudioStatus?.androidApiLevel ?? 0}{' '}
-                        · Pipe STT:{' '}
-                        {nativeAudioStatus?.supportsAudioSourcePipe
-                            ? 'Hỗ trợ'
-                            : 'Cần Android 13+'}
-                    </Text>
-                    <View className="flex-row flex-wrap gap-2">
-                        <Button
-                            variant={
-                                nativeAudioStatus?.accessibilityEnabled
-                                    ? 'outline'
-                                    : 'default'
-                            }
-                            className="h-auto min-h-11"
-                            onPress={() => void openCallAccessibilitySettings()}
-                        >
-                            <Text>
-                                {nativeAudioStatus?.accessibilityEnabled
-                                    ? 'Đã bật Trợ năng · Cài đặt'
-                                    : 'Bật Trợ năng (Accessibility)'}
-                            </Text>
-                        </Button>
-                        <Button
-                            variant="outline"
-                            className="h-auto min-h-11"
-                            onPress={() =>
-                                setAutoSpeakerphone((prev) => !prev)
-                            }
-                        >
-                            <Text>
-                                Tự bật loa ngoài:{' '}
-                                {autoSpeakerphone ? 'Bật' : 'Tắt'}
-                            </Text>
-                        </Button>
-                    </View>
-                    <View className="gap-2">
-                        <Text className="text-xs font-semibold text-muted-foreground">
-                            Nguồn thu micro (thử đổi nếu máy lọc mất tiếng loa
-                            ngoài do AEC):
+            {/* ==================== THẺ CHÍNH LỚP 2: ĐIỀU KHIỂN NGHE ==================== */}
+            <Card className="gap-0 rounded-2xl border-border bg-card py-0">
+                <CardHeader className="gap-1.5 px-5 pt-5">
+                    <View className="flex-row items-center justify-between gap-2">
+                        <Text className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                            Lớp 2 · Can thiệp giọng nói Voice AI
                         </Text>
-                        <View className="flex-row flex-wrap gap-2">
-                            {AUDIO_SOURCE_OPTIONS.map((option) => (
-                                <Button
-                                    key={option.value}
-                                    variant={
-                                        preferredAudioSource === option.value
-                                            ? 'default'
-                                            : 'outline'
-                                    }
-                                    size="sm"
-                                    disabled={isActive}
-                                    onPress={() =>
-                                        setPreferredAudioSource(option.value)
-                                    }
-                                >
-                                    <Text className="text-xs">
-                                        {option.label}
-                                    </Text>
-                                </Button>
-                            ))}
+                        <View
+                            className={`rounded-md px-2 py-0.5 ${
+                                isActive ? 'bg-primary' : 'bg-success'
+                            }`}
+                        >
+                            <Text
+                                className={`text-[11px] font-semibold ${
+                                    isActive
+                                        ? 'text-primary-foreground'
+                                        : 'text-success-foreground'
+                                }`}
+                            >
+                                {isActive ? 'Đang nghe' : 'Sẵn sàng'}
+                            </Text>
                         </View>
                     </View>
-                    {!nativeAudioStatus?.accessibilityEnabled && (
-                        <Button
-                            variant="ghost"
-                            className="h-auto min-h-10 justify-start px-0"
-                            onPress={() => void openCallAppDetailsSettings()}
+                    <CardTitle
+                        accessibilityRole="header"
+                        className="text-xl font-bold text-foreground"
+                    >
+                        Bảo vệ cuộc gọi trực tiếp
+                    </CardTitle>
+                    <CardDescription className="text-xs leading-5 text-muted-foreground">
+                        Bật loa ngoài khi nghe cuộc gọi để KinShield phân tích
+                        kịch bản lừa đảo, tự đọc giọng nữ tiếng Việt cảnh báo và
+                        gửi SOS sang Máy Con.
+                    </CardDescription>
+                </CardHeader>
+
+                <CardContent className="gap-3 px-5 pb-5 pt-4">
+                    <View className="rounded-xl border border-border bg-background p-3.5">
+                        <Text
+                            accessibilityLiveRegion="polite"
+                            accessibilityRole="text"
+                            className="text-sm font-semibold text-foreground"
                         >
-                            <Text className="text-xs text-primary underline">
-                                Bị khóa mờ trên Android 13–15? Mở Thông tin ứng
-                                dụng → dấu 3 chấm → Cho phép cài đặt bị hạn chế
+                            {serviceError ??
+                                (captureStatus !== 'idle'
+                                    ? captureStatusMessage[captureStatus]
+                                    : phaseMessage[state.phase])}
+                        </Text>
+                        {(state.phase === 'listening' ||
+                            state.phase === 'analyzing') && (
+                            <Text
+                                accessibilityLiveRegion="polite"
+                                className="mt-1 text-xs font-medium text-primary"
+                            >
+                                {activeCaptureMode === 'accessibility-pipe'
+                                    ? 'Chế độ chạy nền Android đang hoạt động · Giữ loa ngoài để nghe rõ.'
+                                    : 'Mic đang hoạt động · Bật loa ngoài để nghe rõ người gọi.'}
+                            </Text>
+                        )}
+                    </View>
+
+                    {(captureStatus === 'requesting-permission' ||
+                        captureStatus === 'starting' ||
+                        busy) && (
+                        <ActivityIndicator accessibilityLabel="Đang xử lý phiên bảo vệ" />
+                    )}
+
+                    {!state.consentAccepted ? (
+                        <View className="gap-2.5">
+                            <Text className="text-xs leading-5 text-muted-foreground">
+                                Dịch vụ nhận dạng giọng nói của thiết bị chuyển
+                                lời nói thành văn bản; KinShield chỉ gửi bản
+                                chép lời đã che thông tin nhạy cảm, không lưu âm
+                                thanh gốc.
+                            </Text>
+                            <Button
+                                className="h-11 w-full rounded-xl"
+                                disabled={
+                                    captureStatus === 'requesting-permission'
+                                }
+                                onPress={() => void requestPermission()}
+                            >
+                                <Text className="font-bold text-primary-foreground">
+                                    Đồng ý &amp; cấp quyền micro
+                                </Text>
+                            </Button>
+                        </View>
+                    ) : !state.permissionGranted ? (
+                        <Button
+                            className="h-11 w-full rounded-xl"
+                            disabled={captureStatus === 'requesting-permission'}
+                            onPress={() => void requestPermission()}
+                        >
+                            <Text className="font-bold text-primary-foreground">
+                                Cấp quyền nhận dạng giọng nói
+                            </Text>
+                        </Button>
+                    ) : !isActive ? (
+                        <Button
+                            className="h-11 w-full rounded-xl"
+                            disabled={busy}
+                            onPress={() => void startCapture()}
+                        >
+                            <Text className="font-bold text-primary-foreground">
+                                {hasActiveCall ||
+                                state.phase === 'degraded' ||
+                                state.phase === 'stopped'
+                                    ? 'Bắt đầu nghe / thử lại'
+                                    : 'Bắt đầu nghe bảo vệ'}
+                            </Text>
+                        </Button>
+                    ) : (
+                        <Button
+                            variant="outline"
+                            className="h-11 w-full rounded-xl"
+                            onPress={() => void stopCapture()}
+                        >
+                            <Text className="font-bold text-foreground">
+                                Dừng và xóa dữ liệu tạm
                             </Text>
                         </Button>
                     )}
-                </View>
+                </CardContent>
+            </Card>
+
+            {/* ==================== BẢN XEM TRƯỚC LỜI THOẠI ==================== */}
+            {isActive && (
+                <Card className="gap-0 rounded-2xl border-border bg-card py-0">
+                    <CardHeader className="flex-row items-center justify-between gap-2 px-5 pt-4">
+                        <CardTitle className="text-sm font-bold text-foreground">
+                            Bản xem trước lời thoại
+                        </CardTitle>
+                        <Text className="text-xs text-muted-foreground">
+                            Đã phân tích {chunksAnalyzed} đoạn
+                        </Text>
+                    </CardHeader>
+                    <CardContent className="px-5 pb-4 pt-2">
+                        <Text
+                            accessibilityLiveRegion="polite"
+                            className="text-sm leading-5 text-foreground"
+                        >
+                            {state.transcriptPreview ||
+                                'Đang lắng nghe lời thoại...'}
+                        </Text>
+                    </CardContent>
+                </Card>
             )}
 
-            {isNativeCallDetectionSupported && (
-                <View className="gap-3 rounded-2xl border border-border bg-card p-4">
-                    <Text className="font-semibold">
-                        Nhận biết cuộc gọi trên thiết bị (tùy chọn)
-                    </Text>
-                    <Text className="text-sm text-muted-foreground">
-                            Tự nhận biết cuộc gọi và bắt đầu nghe khi cuộc gọi
-                            kết nối, nếu bạn đã đồng ý và cấp quyền. Bật loa
-                            ngoài để mic nghe rõ người gọi. Mic chỉ hoạt động khi
-                            KinShield đang mở.
-                    </Text>
+            {/* ==================== CẢNH BÁO CAN THIỆP AI ==================== */}
+            {showIntervention && (
+                <Card
+                    className={`gap-0 rounded-2xl py-0 ${
+                        hasVoiceWarningStage
+                            ? 'border-destructive bg-destructive/10'
+                            : 'border-border bg-card'
+                    }`}
+                    accessibilityRole={
+                        intervention.kind === 'high-risk' ? 'alert' : 'none'
+                    }
+                >
+                    <CardContent className="gap-2.5 px-5 py-4">
+                        <View className="flex-row items-center justify-between gap-2">
+                            <Text
+                                className={`flex-1 text-sm font-bold ${
+                                    hasVoiceWarningStage
+                                        ? 'text-destructive'
+                                        : 'text-foreground'
+                                }`}
+                            >
+                                {intervention.kind === 'analyzing'
+                                    ? 'Đang phân tích — chưa có kết luận an toàn.'
+                                    : intervention.kind === 'non-interruptive'
+                                      ? 'Phân tích mới nhất chưa phát hiện rủi ro cao.'
+                                      : intervention.kind === 'counter-question'
+                                        ? intervention.question ??
+                                          'Hãy tự xác minh người đang yêu cầu thông tin.'
+                                        : intervention.kind === 'warning'
+                                          ? intervention.warning ??
+                                            'Cẩn trọng và xác minh người gọi.'
+                                          : 'Nguy cơ cao — hãy dừng và xác minh ngay.'}
+                            </Text>
+                            {displayedAnalysis && (
+                                <View
+                                    className={`rounded-md px-2 py-0.5 ${
+                                        hasVoiceWarningStage
+                                            ? 'bg-destructive'
+                                            : 'bg-secondary'
+                                    }`}
+                                >
+                                    <Text
+                                        className={`text-[11px] font-bold ${
+                                            hasVoiceWarningStage
+                                                ? 'text-destructive-foreground'
+                                                : 'text-secondary-foreground'
+                                        }`}
+                                    >
+                                        {displayedAnalysis.riskScore}/100 · B
+                                        {displayedAnalysis.stage}
+                                    </Text>
+                                </View>
+                            )}
+                        </View>
+
+                        {intervention.kind === 'high-risk' && (
+                            <>
+                                {displayedAnalysis?.voiceWarning && (
+                                    <Text className="text-sm leading-5 text-foreground">
+                                        {displayedAnalysis.voiceWarning}
+                                    </Text>
+                                )}
+                                <Text
+                                    accessibilityLiveRegion="polite"
+                                    className="text-xs font-medium text-muted-foreground"
+                                >
+                                    {alertConfirmationText(
+                                        intervention.alertStatus,
+                                    )}
+                                </Text>
+                            </>
+                        )}
+
+                        {hasVoiceWarningStage &&
+                            canPlayWarningAudio &&
+                            warningAudioStatus !== 'unavailable' && (
+                                <Button
+                                    className="h-11 w-full rounded-xl"
+                                    accessibilityLabel={
+                                        warningAudioStatus === 'playing'
+                                            ? 'Phát lại cảnh báo bằng âm thanh'
+                                            : 'Phát cảnh báo bằng âm thanh'
+                                    }
+                                    onPress={() => void playWarningAudio()}
+                                >
+                                    <Text className="font-bold text-primary-foreground">
+                                        {warningAudioStatus === 'playing'
+                                            ? 'Phát lại âm thanh cảnh báo'
+                                            : 'Phát âm thanh cảnh báo'}
+                                    </Text>
+                                </Button>
+                            )}
+                        {hasVoiceWarningStage &&
+                            (!canPlayWarningAudio ||
+                                warningAudioStatus === 'unavailable') && (
+                                <Text
+                                    accessibilityLiveRegion="polite"
+                                    className="text-xs text-muted-foreground"
+                                >
+                                    Âm thanh cảnh báo không khả dụng. Hãy làm
+                                    theo hướng dẫn bằng văn bản.
+                                </Text>
+                            )}
+                    </CardContent>
+                </Card>
+            )}
+
+            {/* ==================== TRẠNG THÁI & TÙY CHỌN NHANH ==================== */}
+            <Card className="gap-0 rounded-2xl border-border bg-card py-0">
+                <CardHeader className="gap-1 px-5 pt-5">
+                    <CardTitle className="text-base font-bold text-foreground">
+                        Trạng thái &amp; Tự động nhận biết
+                    </CardTitle>
+                    <CardDescription className="text-xs leading-4">
+                        Kiểm tra quyền micro, loa cảnh báo và tự nhận biết cuộc
+                        gọi SIM.
+                    </CardDescription>
+                </CardHeader>
+
+                <CardContent className="gap-3 px-5 pb-5 pt-4">
+                    {isNativeCallDetectionSupported && (
+                        <Pressable
+                            disabled={callDetection.status === 'enabling'}
+                            onPress={() => {
+                                if (callDetection.status === 'enabled') {
+                                    callDetection.disable();
+                                } else {
+                                    void callDetection.enable();
+                                }
+                            }}
+                            className={`flex-row items-center justify-between gap-3 rounded-xl border px-4 py-3 ${
+                                callDetection.status === 'enabled'
+                                    ? 'border-primary/40 bg-accent/60'
+                                    : 'border-border bg-background'
+                            }`}
+                        >
+                            <View className="flex-1 gap-0.5">
+                                <Text className="text-sm font-bold text-foreground">
+                                    Tự nhận biết cuộc gọi trên máy
+                                </Text>
+                                <Text className="text-xs leading-4 text-muted-foreground">
+                                    Tự bắt đầu nghe khi cuộc gọi SIM kết nối và
+                                    dừng khi gác máy
+                                </Text>
+                            </View>
+                            <View
+                                className={`rounded-md px-2.5 py-1 ${
+                                    callDetection.status === 'enabled'
+                                        ? 'bg-primary'
+                                        : 'bg-secondary'
+                                }`}
+                            >
+                                <Text
+                                    className={`text-[11px] font-bold ${
+                                        callDetection.status === 'enabled'
+                                            ? 'text-primary-foreground'
+                                            : 'text-muted-foreground'
+                                    }`}
+                                >
+                                    {callDetection.status === 'enabled'
+                                        ? 'ĐANG BẬT'
+                                        : callDetection.status === 'enabling'
+                                          ? 'ĐANG BẬT...'
+                                          : 'TẮT'}
+                                </Text>
+                            </View>
+                        </Pressable>
+                    )}
+
                     {callStateGuidance && (
                         <View
                             className={`rounded-xl border p-3 ${
@@ -767,251 +949,189 @@ export function CallMonitorScreen() {
                         >
                             <Text
                                 accessibilityLiveRegion="polite"
-                                className="font-semibold"
+                                className="text-xs font-semibold text-foreground"
                             >
                                 {callStateGuidance}
                             </Text>
                         </View>
                     )}
+
                     {callDetection.status === 'permission-denied' && (
-                        <Text accessibilityLiveRegion="polite">
+                        <Text
+                            accessibilityLiveRegion="polite"
+                            className="text-xs text-destructive"
+                        >
                             Chưa được cấp quyền đọc trạng thái cuộc gọi trên
                             Android.
                         </Text>
                     )}
                     {callDetection.status === 'unavailable' && (
-                        <Text accessibilityLiveRegion="polite">
+                        <Text
+                            accessibilityLiveRegion="polite"
+                            className="text-xs text-muted-foreground"
+                        >
                             Tính năng nhận biết cuộc gọi không khả dụng trên bản
                             chạy hiện tại.
                         </Text>
                     )}
-                    {callDetection.status === 'enabled' ? (
-                        <Button
-                            variant="outline"
-                            className="h-auto min-h-12"
-                            onPress={callDetection.disable}
-                        >
-                            <Text>Tắt nhận biết cuộc gọi</Text>
-                        </Button>
-                    ) : (
-                        <Button
-                            variant="outline"
-                            className="h-auto min-h-12"
-                            disabled={callDetection.status === 'enabling'}
-                            onPress={() => void callDetection.enable()}
-                        >
-                            <Text>
-                                {callDetection.status === 'enabling'
-                                    ? 'Đang bật nhận biết cuộc gọi...'
-                                    : 'Bật nhận biết cuộc gọi'}
-                            </Text>
-                        </Button>
-                    )}
-                </View>
-            )}
 
-            <View className="gap-3 rounded-2xl border border-border bg-card p-4">
-                <Text className="font-semibold">
-                    Thông tin về nhận dạng giọng nói
-                </Text>
-                <Text>
-                    Hãy bật loa ngoài khi thử nghiệm. Dịch vụ nhận dạng giọng
-                    nói của hệ điều hành có thể xử lý âm thanh ngoài thiết bị.
-                    Sau khi bạn bắt đầu, Kinshield nhận bản chép lời đã được
-                    che một số mẫu thông tin nhạy cảm; không gửi âm thanh gốc.
-                    Việc che dữ liệu chỉ là nỗ lực tốt nhất, không phát hiện
-                    được mọi thông tin cá nhân.
-                </Text>
-                {!state.consentAccepted ? (
-                    <Button
-                        className="h-auto min-h-12"
-                        disabled={captureStatus === 'requesting-permission'}
-                        onPress={() => void requestPermission()}
-                    >
-                        <Text>Đồng ý và tiếp tục</Text>
-                    </Button>
-                ) : (
-                    <Text accessibilityLiveRegion="polite">
-                        Bạn đã đồng ý. Chỉ bản chép lời đã che mới được gửi khi
-                        cuộc gọi kết nối trong lúc nhận biết cuộc gọi đang bật.
-                    </Text>
-                )}
-            </View>
-
-            <View className="gap-3 rounded-2xl border border-border p-4">
-                <Text
-                    accessibilityLiveRegion="polite"
-                    accessibilityRole="text"
-                    className="font-semibold"
-                >
-                    {serviceError ??
-                        (captureStatus !== 'idle'
-                            ? captureStatusMessage[captureStatus]
-                            : phaseMessage[state.phase])}
-                </Text>
-                {(captureStatus === 'requesting-permission' ||
-                    captureStatus === 'starting' ||
-                    busy) && (
-                    <ActivityIndicator accessibilityLabel="Đang xử lý phiên bảo vệ" />
-                )}
-                {state.consentAccepted && !state.permissionGranted && (
-                    <Button
-                        variant="outline"
-                        className="h-auto min-h-12"
-                        disabled={captureStatus === 'requesting-permission'}
-                        onPress={() => void requestPermission()}
-                    >
-                        <Text>Yêu cầu quyền nhận dạng giọng nói</Text>
-                    </Button>
-                )}
-                {state.permissionGranted && !isActive && (
-                    <Button
-                        className="h-auto min-h-12"
-                        disabled={busy}
-                        onPress={() => void startCapture()}
-                    >
-                        <Text>
-                            {hasActiveCall || state.phase === 'degraded' ||
-                            state.phase === 'stopped'
-                                ? 'Bắt đầu nghe / thử lại'
-                                : 'Bắt đầu nghe'}
-                        </Text>
-                    </Button>
-                )}
-                {isActive && (
-                    <Button
-                        variant="outline"
-                        className="h-auto min-h-12"
-                        onPress={() => void stopCapture()}
-                    >
-                        <Text>Dừng và xóa dữ liệu tạm</Text>
-                    </Button>
-                )}
-                {(state.phase === 'listening' || state.phase === 'analyzing') && (
-                    <Text accessibilityLiveRegion="polite" className="text-sm text-primary">
-                        {activeCaptureMode === 'accessibility-pipe'
-                            ? 'Chế độ 1 máy (Accessibility + AudioRecord) đang chạy nền · Giữ loa ngoài để nghe rõ người gọi.'
-                            : 'Mic đang hoạt động · Bật loa ngoài để nghe rõ người gọi.'}
-                    </Text>
-                )}
-                {isActive && audioLevel && (
-                    <View
-                        className={`gap-1 rounded-xl border p-3 ${
-                            audioLevel.isSilencedByOs
-                                ? 'border-destructive bg-destructive/10'
-                                : 'border-border bg-background'
-                        }`}
-                    >
-                        <Text className="text-xs font-semibold">
-                            Đo tín hiệu mic thực tế (Probe):{' '}
-                            {audioLevel.audioSource} · {audioLevel.audioMode} ·{' '}
-                            {Math.round(audioLevel.rmsDb)} dB
-                        </Text>
-                        {audioLevel.isSilencedByOs ? (
-                            <Text className="text-xs text-destructive">
-                                Hệ điều hành trên máy này đang trả âm thanh câm
-                                (0x00 / isClientSilenced) trong cuộc gọi. Hãy
-                                tăng âm lượng loa ngoài hoặc dùng 1 máy phụ cạnh
-                                bên.
+                    <View className="gap-1.5 rounded-xl border border-border bg-background p-3.5">
+                        <Text className="text-xs text-muted-foreground">
+                            • Quyền micro &amp; nhận dạng giọng nói:{' '}
+                            <Text className="font-semibold text-foreground">
+                                {state.permissionGranted
+                                    ? 'Đã cấp quyền'
+                                    : 'Chưa cấp quyền'}
                             </Text>
-                        ) : (
-                            <Text className="text-xs text-muted-foreground">
-                                Đang thu âm thật (peak: {audioLevel.peak}) · STT
-                                pipe:{' '}
-                                {audioLevel.sttActive ? 'Đang chạy' : 'Tạm dừng'}
-                            </Text>
-                        )}
-                    </View>
-                )}
-            </View>
-
-            {isActive && (
-                <View className="min-h-24 gap-2 rounded-2xl border border-border bg-card p-4">
-                    <View className="flex-row items-center justify-between gap-2">
-                        <Text className="font-semibold">
-                            Bản xem trước tạm thời
                         </Text>
                         <Text className="text-xs text-muted-foreground">
-                            Đã phân tích {chunksAnalyzed} đoạn
+                            • Tự phát loa cảnh báo tiếng Việt (≥ 75đ):{' '}
+                            <Text className="font-semibold text-foreground">
+                                {voiceAlertsEnabled ? 'Đang bật' : 'Đang tắt'}
+                            </Text>
                         </Text>
                     </View>
-                    <Text accessibilityLiveRegion="polite">
-                        {state.transcriptPreview ||
-                            'Đang lắng nghe lời thoại...'}
-                    </Text>
-                </View>
-            )}
+                </CardContent>
+            </Card>
 
-            {showIntervention && (
-                <View
-                    className={`gap-2 rounded-2xl border p-4 ${
-                        hasVoiceWarningStage
-                            ? 'border-destructive bg-destructive/10'
-                            : 'border-border bg-card'
-                    }`}
-                    accessibilityRole={
-                        intervention.kind === 'high-risk' ? 'alert' : 'none'
-                    }
-                >
-                    <Text className="font-semibold">
-                        {intervention.kind === 'analyzing'
-                            ? 'Đang phân tích — chưa có kết luận an toàn.'
-                            : intervention.kind === 'non-interruptive'
-                              ? 'Phân tích mới nhất chưa phát hiện rủi ro cao.'
-                              : intervention.kind === 'counter-question'
-                                ? intervention.question ??
-                                  'Hãy tự xác minh người đang yêu cầu thông tin.'
-                                : intervention.kind === 'warning'
-                                  ? intervention.warning ??
-                                    'Cẩn trọng và xác minh người gọi.'
-                                  : 'Nguy cơ cao — hãy dừng và xác minh.'}
-                    </Text>
-                    {displayedAnalysis && (
-                        <Text>
-                            Mức rủi ro {displayedAnalysis.riskScore}/100 · Giai
-                            đoạn {displayedAnalysis.stage}
+            {/* ==================== CÀI ĐẶT NÂNG CAO ANDROID (THU GỌN) ==================== */}
+            {showAndroidOneDeviceCard && (
+                <Card className="gap-0 rounded-2xl border-border bg-card py-0">
+                    <Pressable
+                        onPress={() => setShowAdvancedAndroid((prev) => !prev)}
+                        className="flex-row items-center justify-between gap-3 px-5 py-4"
+                    >
+                        <View className="flex-1 gap-0.5">
+                            <Text className="text-sm font-bold text-foreground">
+                                Cài đặt nâng cao Android (Trợ năng &amp; Mic)
+                            </Text>
+                            <Text className="text-xs text-muted-foreground">
+                                {isAndroidAccessibilityReady
+                                    ? `Trợ năng đang bật · Nguồn ${preferredAudioSource}`
+                                    : 'Tùy chọn chạy nền bằng Accessibility & kiểm tra tín hiệu mic'}
+                            </Text>
+                        </View>
+                        <Text className="text-xs font-bold text-primary">
+                            {showAdvancedAndroid ? 'Thu gọn ▴' : 'Mở ▾'}
                         </Text>
-                    )}
-                    {intervention.kind === 'high-risk' && (
-                        <>
-                            {displayedAnalysis?.voiceWarning && (
-                                <Text>{displayedAnalysis.voiceWarning}</Text>
-                            )}
-                            <Text accessibilityLiveRegion="polite">
-                                {alertConfirmationText(
-                                    intervention.alertStatus,
-                                )}
+                    </Pressable>
+
+                    {showAdvancedAndroid && (
+                        <CardContent className="gap-3 border-t border-border px-5 pb-5 pt-4">
+                            <Text className="text-xs text-muted-foreground">
+                                • Android API:{' '}
+                                {nativeAudioStatus?.androidApiLevel ?? 0} · Pipe
+                                STT:{' '}
+                                {nativeAudioStatus?.supportsAudioSourcePipe
+                                    ? 'Hỗ trợ'
+                                    : 'Cần Android 13+'}
                             </Text>
-                        </>
-                    )}
-                    {hasVoiceWarningStage &&
-                        canPlayWarningAudio &&
-                        warningAudioStatus !== 'unavailable' && (
-                            <Button
-                                className="h-auto min-h-12"
-                                accessibilityLabel={
-                                    warningAudioStatus === 'playing'
-                                        ? 'Phát lại cảnh báo bằng âm thanh'
-                                        : 'Phát cảnh báo bằng âm thanh'
-                                }
-                                onPress={() => void playWarningAudio()}
-                            >
-                                <Text>
-                                    {warningAudioStatus === 'playing'
-                                        ? 'Phát lại âm thanh cảnh báo'
-                                        : 'Phát âm thanh cảnh báo'}
+                            <View className="flex-row flex-wrap gap-2">
+                                <Button
+                                    variant={
+                                        nativeAudioStatus?.accessibilityEnabled
+                                            ? 'outline'
+                                            : 'default'
+                                    }
+                                    size="sm"
+                                    className="rounded-xl"
+                                    onPress={() =>
+                                        void openCallAccessibilitySettings()
+                                    }
+                                >
+                                    <Text className="text-xs font-bold">
+                                        {nativeAudioStatus?.accessibilityEnabled
+                                            ? 'Trợ năng: Đã bật'
+                                            : 'Bật Trợ năng'}
+                                    </Text>
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="rounded-xl"
+                                    onPress={() =>
+                                        setAutoSpeakerphone((prev) => !prev)
+                                    }
+                                >
+                                    <Text className="text-xs font-bold">
+                                        Tự bật loa ngoài:{' '}
+                                        {autoSpeakerphone ? 'Bật' : 'Tắt'}
+                                    </Text>
+                                </Button>
+                            </View>
+                            <View className="gap-2">
+                                <Text className="text-xs font-semibold text-muted-foreground">
+                                    Nguồn thu micro thử nghiệm:
                                 </Text>
-                            </Button>
-                        )}
-                    {hasVoiceWarningStage &&
-                        (!canPlayWarningAudio ||
-                            warningAudioStatus === 'unavailable') && (
-                            <Text accessibilityLiveRegion="polite">
-                                Âm thanh cảnh báo không khả dụng. Hãy làm theo
-                                hướng dẫn bằng văn bản.
-                            </Text>
-                        )}
-                </View>
+                                <View className="flex-row flex-wrap gap-2">
+                                    {AUDIO_SOURCE_OPTIONS.map((option) => (
+                                        <Button
+                                            key={option.value}
+                                            variant={
+                                                preferredAudioSource ===
+                                                option.value
+                                                    ? 'default'
+                                                    : 'outline'
+                                            }
+                                            size="sm"
+                                            className="rounded-lg"
+                                            disabled={isActive}
+                                            onPress={() =>
+                                                setPreferredAudioSource(
+                                                    option.value,
+                                                )
+                                            }
+                                        >
+                                            <Text className="text-xs">
+                                                {option.label}
+                                            </Text>
+                                        </Button>
+                                    ))}
+                                </View>
+                            </View>
+                            {!nativeAudioStatus?.accessibilityEnabled && (
+                                <Button
+                                    variant="ghost"
+                                    className="h-auto min-h-9 justify-start px-0"
+                                    onPress={() =>
+                                        void openCallAppDetailsSettings()
+                                    }
+                                >
+                                    <Text className="text-xs text-primary underline">
+                                        Bị khóa mờ? Mở Thông tin ứng dụng → ⋮ →
+                                        Cho phép cài đặt bị hạn chế
+                                    </Text>
+                                </Button>
+                            )}
+                            {isActive && audioLevel && (
+                                <View
+                                    className={`gap-1 rounded-xl border p-3 ${
+                                        audioLevel.isSilencedByOs
+                                            ? 'border-destructive bg-destructive/10'
+                                            : 'border-border bg-background'
+                                    }`}
+                                >
+                                    <Text className="text-xs font-semibold text-foreground">
+                                        Tín hiệu mic: {audioLevel.audioSource} ·{' '}
+                                        {audioLevel.audioMode} ·{' '}
+                                        {Math.round(audioLevel.rmsDb)} dB
+                                    </Text>
+                                    <Text
+                                        className={`text-xs ${
+                                            audioLevel.isSilencedByOs
+                                                ? 'text-destructive'
+                                                : 'text-muted-foreground'
+                                        }`}
+                                    >
+                                        {audioLevel.isSilencedByOs
+                                            ? 'OS đang trả âm thanh câm (0x00 / isClientSilenced).'
+                                            : `peak: ${audioLevel.peak} · STT pipe: ${audioLevel.sttActive ? 'Đang chạy' : 'Tạm dừng'}`}
+                                    </Text>
+                                </View>
+                            )}
+                        </CardContent>
+                    )}
+                </Card>
             )}
         </FamilyPage>
     );

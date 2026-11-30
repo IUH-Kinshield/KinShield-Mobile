@@ -357,21 +357,21 @@ export function XRayScannerScreen() {
                 >
                     <View className="mx-auto w-full max-w-[520px] gap-4">
                         <Card className="gap-0 rounded-2xl border-border bg-card py-0">
-                        <CardHeader className="gap-2 px-6 pt-6">
-                            <Text className="text-xs font-extrabold uppercase tracking-[2px] text-primary">
-                                Lớp 1 • Soi 1 chạm X-Ray
+                        <CardHeader className="gap-1.5 px-5 pt-5">
+                            <Text className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                                Lớp 1 · Soi 1 chạm X-Ray
                             </Text>
-                            <CardTitle className="text-2xl font-bold text-foreground">
+                            <CardTitle className="text-xl font-bold text-foreground">
                                 Soi ảnh Bill, mã QR &amp; tin nhắn
                             </CardTitle>
-                            <CardDescription className="leading-6 text-muted-foreground">
+                            <CardDescription className="text-xs leading-5 text-muted-foreground">
                                 Chọn ảnh biên lai, quét mã VietQR, chia sẻ thẳng
                                 từ Zalo hoặc dán tin nhắn để KinShield AI soi
                                 dấu hiệu lừa đảo trước khi chuyển tiền.
                             </CardDescription>
                         </CardHeader>
 
-                        <CardContent className="gap-4 px-6 pb-6 pt-5">
+                        <CardContent className="gap-4 px-5 pb-5 pt-4">
                             {/* 3 Nút thao tác nhanh trên điện thoại */}
                             <View className="flex-row gap-2">
                                 <Button

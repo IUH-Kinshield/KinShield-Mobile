@@ -4,7 +4,13 @@ import { useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { coSignApi } from '@/features/co-sign/api/co-sign-api';
@@ -90,55 +96,71 @@ export function SimulationForm() {
     }
 
     return (
-        <Card className="rounded-2xl">
-            <CardHeader>
-                <CardTitle>Tạo giao dịch mô phỏng</CardTitle>
-            </CardHeader>
-            <CardContent className="gap-3">
-                <Text className="text-muted-foreground">
-                    Giao dịch mô phỏng, không chuyển tiền thật.
+        <Card className="gap-0 rounded-2xl border-border bg-card py-0">
+            <CardHeader className="gap-1 px-5 pt-5">
+                <Text className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                    Lớp 3 · Đồng duyệt giao dịch 180s
                 </Text>
-                <Text>Số tiền (đồng)</Text>
+                <CardTitle className="text-base font-bold text-foreground">
+                    Tạo giao dịch mô phỏng
+                </CardTitle>
+                <CardDescription className="text-xs leading-4">
+                    Mô phỏng bước chuyển tiền đi qua khiên đồng duyệt 180 giây —
+                    không chuyển tiền thật.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="gap-3 px-5 pb-5 pt-4">
+                <Text className="text-xs font-semibold text-muted-foreground">
+                    Số tiền (đồng)
+                </Text>
                 <Input
                     accessibilityLabel="Số tiền mô phỏng theo đồng"
                     testID="co-sign-amount"
                     placeholder="Ví dụ 5000000"
-                    className="h-auto min-h-12"
+                    className="h-11 rounded-xl"
                     keyboardType="number-pad"
                     value={amountText}
                     onChangeText={setAmount}
                     editable={!pending && !unconfirmed}
                 />
-                <Text>Tên người nhận mô phỏng</Text>
+                <Text className="text-xs font-semibold text-muted-foreground">
+                    Tên người nhận mô phỏng
+                </Text>
                 <Input
                     accessibilityLabel="Tên người nhận mô phỏng"
                     testID="co-sign-recipient"
                     placeholder="Ví dụ Cửa hàng demo"
-                    className="h-auto min-h-12"
+                    className="h-11 rounded-xl"
                     maxLength={80}
                     value={recipient}
                     onChangeText={setRecipient}
                     editable={!pending && !unconfirmed}
                 />
                 {amountText.length > 0 && amount === null && (
-                    <Text accessibilityLiveRegion="polite">
+                    <Text
+                        accessibilityLiveRegion="polite"
+                        className="text-xs text-destructive"
+                    >
                         Nhập số nguyên từ 1 đến 2.147.483.647 đồng.
                     </Text>
                 )}
                 {Boolean(error) && <FamilyIssue error={error} />}
                 {unconfirmed && (
-                    <Text accessibilityLiveRegion="polite">
+                    <Text
+                        accessibilityLiveRegion="polite"
+                        className="text-xs text-muted-foreground"
+                    >
                         Chưa nhận được xác nhận. Thử lại sẽ dùng đúng giao dịch
                         vừa gửi.
                     </Text>
                 )}
                 <Button
-                    className="h-auto min-h-12"
+                    className="h-11 w-full rounded-xl"
                     testID="co-sign-create"
                     disabled={pending || amount === null || !recipient.trim()}
                     onPress={() => void submit()}
                 >
-                    <Text>
+                    <Text className="font-bold text-primary-foreground">
                         {pending
                             ? 'Đang gửi...'
                             : unconfirmed
