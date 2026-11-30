@@ -101,11 +101,13 @@ export function MobileShieldHubTab({
                             Mở Soi 1 chạm X-Ray
                         </Text>
                     </Button>
+
+                    {/* Công cụ soi tự động Zalo/SMS & Nút Khiên nổi (Android) — gộp chung trong thẻ Lớp 1 */}
+                    <ChatGuardControlCard
+                        largeTextMode={preferences.largeTextMode}
+                    />
                 </CardContent>
             </Card>
-
-            {/* Công cụ hỗ trợ Lớp 1 trên Android (NotificationListener Zalo/SMS + Nút Khiên nổi) */}
-            <ChatGuardControlCard />
 
             {/* ==================== LỚP 2: CAN THIỆP GIỌNG NÓI CUỘC GỌI ==================== */}
             <Card className="gap-0 rounded-2xl border-border bg-card py-0">
@@ -243,11 +245,10 @@ export function MobileShieldHubTab({
 
                 <CardContent className="gap-3 px-5 pb-5 pt-4">
                     <Button
-                        variant="outline"
                         className="h-11 w-full rounded-xl"
                         onPress={onOpenFamily}
                     >
-                        <Text className="font-bold text-foreground">
+                        <Text className="font-bold text-primary-foreground">
                             Mở Vòng tròn Gia đình &amp; Đồng duyệt
                         </Text>
                     </Button>
