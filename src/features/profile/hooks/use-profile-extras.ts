@@ -7,8 +7,6 @@ import {
 } from '@/features/profile/storage/profile-storage';
 import {
     appendActivityLog,
-    buildEmergencyContact,
-    buildTrustedAccount,
     createDefaultUserProfileExtras,
     formatVnd,
 } from '@/features/profile/utils/profile-extras';
@@ -195,73 +193,6 @@ export function useMobileProfileExtras(userId: string, displayName: string) {
         [commit],
     );
 
-    const addEmergencyContact = useCallback(
-        (input: { name: string; relation: string; phone: string }) => {
-            const contact = buildEmergencyContact(input);
-            commit((prev) => ({
-                ...prev,
-                emergencyContacts: [contact, ...prev.emergencyContacts],
-                activityLog: appendActivityLog(
-                    prev.activityLog,
-                    `Thêm số khẩn cấp: ${contact.name} (${contact.relation})`,
-                ),
-            }));
-        },
-        [commit],
-    );
-
-    const removeEmergencyContact = useCallback(
-        (contactId: string) => {
-            commit((prev) => ({
-                ...prev,
-                emergencyContacts: prev.emergencyContacts.filter(
-                    (c) => c.id !== contactId,
-                ),
-                activityLog: appendActivityLog(
-                    prev.activityLog,
-                    'Xóa một liên hệ khẩn cấp',
-                ),
-            }));
-        },
-        [commit],
-    );
-
-    const addTrustedAccount = useCallback(
-        (input: {
-            ownerName: string;
-            bankName: string;
-            accountNumber: string;
-            note: string;
-        }) => {
-            const account = buildTrustedAccount(input);
-            commit((prev) => ({
-                ...prev,
-                trustedAccounts: [account, ...prev.trustedAccounts],
-                activityLog: appendActivityLog(
-                    prev.activityLog,
-                    `Lưu STK tin cậy: ${account.ownerName} (${account.bankName})`,
-                ),
-            }));
-        },
-        [commit],
-    );
-
-    const removeTrustedAccount = useCallback(
-        (accountId: string) => {
-            commit((prev) => ({
-                ...prev,
-                trustedAccounts: prev.trustedAccounts.filter(
-                    (a) => a.id !== accountId,
-                ),
-                activityLog: appendActivityLog(
-                    prev.activityLog,
-                    'Xóa một tài khoản tin cậy',
-                ),
-            }));
-        },
-        [commit],
-    );
-
     const resetExtras = useCallback(() => {
         hasLocalMutationRef.current = true;
         const next = {
@@ -316,10 +247,6 @@ export function useMobileProfileExtras(userId: string, displayName: string) {
         setAvatarFrame,
         updateIdentity,
         updatePreferences,
-        addEmergencyContact,
-        removeEmergencyContact,
-        addTrustedAccount,
-        removeTrustedAccount,
         resetExtras,
     };
 }

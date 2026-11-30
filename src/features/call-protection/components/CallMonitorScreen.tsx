@@ -17,6 +17,7 @@ import {
 } from '@/features/call-protection/native/call-state-detector';
 import { createCallMonitorSession } from '@/features/call-protection/services/call-monitor-session';
 import { createCallWarningAudio } from '@/features/call-protection/services/call-warning-audio';
+import type { CallAnalysisEvent } from '@/features/call-protection/types/call-protection';
 import {
     createInitialCallMonitorState,
     isValidCallAudio,
@@ -24,6 +25,30 @@ import {
     reduceCallMonitorState,
 } from '@/features/call-protection/utils/call-monitor-state';
 import { canMonitorCall } from '@/features/call-protection/utils/call-protection-access';
+
+const INTERIM_FLUSH_MS = 3_000;
+const MIN_INTERIM_FLUSH_CHARS = 24;
+const ECHO_SUPPRESS_MS = 6_000;
+
+function extractUnsentDelta(fullText: string, alreadySent: string): string {
+    const trimmed = fullText.trim();
+    if (!trimmed) return '';
+    if (alreadySent && trimmed.startsWith(alreadySent)) {
+        return trimmed.slice(alreadySent.length).trim();
+    }
+    return trimmed;
+}
+
+function isSelfWarningEcho(transcript: string, warningText: string | null): boolean {
+    if (!warningText) return false;
+    const normTranscript = transcript.toLowerCase();
+    const normWarning = warningText.toLowerCase();
+    return (
+        normTranscript.includes('cô chú dừng lại') ||
+        normTranscript.includes('giao dịch đã được tạm giữ') ||
+        normWarning.includes(normTranscript.trim())
+    );
+}
 
 type CaptureStatus =
     | 'idle'
@@ -104,11 +129,22 @@ export function CallMonitorScreen() {
     const [warningAudioStatus, setWarningAudioStatus] = useState<
         'idle' | 'playing' | 'unavailable'
     >('idle');
+    const [stickyAlert, setStickyAlert] = useState<CallAnalysisEvent | null>(
+        null,
+    );
+    const [chunksAnalyzed, setChunksAnalyzed] = useState(0);
     const [busy, setBusy] = useState(false);
     const warningAudioRef = useRef(createCallWarningAudio());
     const sessionRef = useRef<ReturnType<typeof createCallMonitorSession> | null>(
         null,
     );
+    const interimFlushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+        null,
+    );
+    const flushedPrefixRef = useRef('');
+    const latestInterimRef = useRef('');
+    const lastSpokenWarningRef = useRef<string | null>(null);
+    const echoSuppressUntilRef = useRef(0);
     const mounted = useRef(true);
     const foreground = useRef(
         AppState.currentState === 'active' || AppState.currentState === null,
@@ -117,6 +153,15 @@ export function CallMonitorScreen() {
         dispatch({ type: 'call-detected' });
     }, []);
     const callDetection = useCallStateDetection(handleCallDetected);
+
+    const clearInterimFlush = useCallback(() => {
+        if (interimFlushTimerRef.current) {
+            clearTimeout(interimFlushTimerRef.current);
+            interimFlushTimerRef.current = null;
+        }
+        flushedPrefixRef.current = '';
+        latestInterimRef.current = '';
+    }, []);
 
     useEffect(() => {
         voiceAlertsEnabledRef.current = voiceAlertsEnabled;
@@ -134,6 +179,9 @@ export function CallMonitorScreen() {
             const activeSession = sessionRef.current;
             if (!activeSession) return;
             sessionRef.current = null;
+            clearInterimFlush();
+            setStickyAlert(null);
+            setChunksAnalyzed(0);
             dispatch({ type: 'backgrounded' });
             setWarningAudioStatus(warningAudio.stop());
             void activeSession.stop();
@@ -142,12 +190,13 @@ export function CallMonitorScreen() {
         return () => {
             mounted.current = false;
             appState.remove();
+            clearInterimFlush();
             warningAudio.stop();
             const activeSession = sessionRef.current;
             sessionRef.current = null;
             void activeSession?.stop();
         };
-    }, []);
+    }, [clearInterimFlush]);
 
     if (!canMonitorCall(family.viewerRole)) {
         return <Redirect href="/family" />;
@@ -175,7 +224,10 @@ export function CallMonitorScreen() {
 
     async function startCapture() {
         if (!state.consentAccepted || !state.permissionGranted || busy) return;
+        clearInterimFlush();
         setWarningAudioStatus(warningAudioRef.current.stop());
+        setStickyAlert(null);
+        setChunksAnalyzed(0);
         setBusy(true);
         setServiceError(null);
         setCaptureStatus('starting');
@@ -188,24 +240,38 @@ export function CallMonitorScreen() {
                 if (!mounted.current) return;
                 if (status === 'server-session')
                     dispatch({ type: 'connection-established' });
-                if (status === 'listening')
+                if (status === 'listening') {
+                    setCaptureStatus('idle');
                     dispatch({ type: 'session-started' });
+                }
                 if (status === 'degraded') {
                     sessionRef.current = null;
+                    clearInterimFlush();
                     dispatch({ type: 'monitor-degraded' });
                     setWarningAudioStatus(warningAudioRef.current.stop());
                 }
                 if (status === 'stopped') {
                     sessionRef.current = null;
+                    clearInterimFlush();
+                    setStickyAlert(null);
+                    setChunksAnalyzed(0);
                     dispatch({ type: 'cleanup-completed' });
                     setWarningAudioStatus(warningAudioRef.current.stop());
                 }
             },
             onAnalysis: (analysis) => {
                 if (!mounted.current) return;
-                setWarningAudioStatus(warningAudioRef.current.stop());
                 dispatch({ type: 'analysis-received', analysis });
+                setChunksAnalyzed((prev) => prev + 1);
                 setServiceError(null);
+
+                if (analysis.riskScore >= 55) {
+                    setStickyAlert((prev) =>
+                        !prev || analysis.riskScore >= prev.riskScore
+                            ? analysis
+                            : prev,
+                    );
+                }
 
                 if (
                     voiceAlertsEnabledRef.current &&
@@ -213,6 +279,8 @@ export function CallMonitorScreen() {
                     analysis.audioStatus === 'available' &&
                     isValidCallAudio(analysis.audio)
                 ) {
+                    lastSpokenWarningRef.current = analysis.voiceWarning;
+                    echoSuppressUntilRef.current = Date.now() + ECHO_SUPPRESS_MS;
                     void warningAudioRef.current
                         .play(analysis.audioStatus, analysis.audio)
                         .then((playbackState) => {
@@ -234,15 +302,62 @@ export function CallMonitorScreen() {
                 const result = await callSpeechRecognizer.start(
                     ({ transcript, isFinal }) => {
                         if (!mounted.current) return;
+                        if (
+                            Date.now() < echoSuppressUntilRef.current &&
+                            isSelfWarningEcho(
+                                transcript,
+                                lastSpokenWarningRef.current,
+                            )
+                        ) {
+                            return;
+                        }
                         if (isFinal) {
-                            dispatch({ type: 'transcript-finalized' });
-                            onFinalized(transcript);
+                            if (interimFlushTimerRef.current) {
+                                clearTimeout(interimFlushTimerRef.current);
+                                interimFlushTimerRef.current = null;
+                            }
+                            const delta = extractUnsentDelta(
+                                transcript,
+                                flushedPrefixRef.current,
+                            );
+                            flushedPrefixRef.current = '';
+                            latestInterimRef.current = '';
+                            if (delta) {
+                                dispatch({ type: 'transcript-finalized' });
+                                onFinalized(delta);
+                            }
                         } else {
+                            latestInterimRef.current = transcript;
                             dispatch({
                                 type: 'interim-transcript',
                                 text: transcript,
                             });
                             onInterim(transcript);
+
+                            const delta = extractUnsentDelta(
+                                transcript,
+                                flushedPrefixRef.current,
+                            );
+                            if (
+                                delta.length >= MIN_INTERIM_FLUSH_CHARS &&
+                                !interimFlushTimerRef.current
+                            ) {
+                                interimFlushTimerRef.current = setTimeout(() => {
+                                    interimFlushTimerRef.current = null;
+                                    if (!mounted.current || !sessionRef.current)
+                                        return;
+                                    const currentFull =
+                                        latestInterimRef.current.trim();
+                                    const toSend = extractUnsentDelta(
+                                        currentFull,
+                                        flushedPrefixRef.current,
+                                    );
+                                    if (!toSend) return;
+                                    flushedPrefixRef.current = currentFull;
+                                    dispatch({ type: 'transcript-finalized' });
+                                    onFinalized(toSend);
+                                }, INTERIM_FLUSH_MS);
+                            }
                         }
                     },
                     (status) => {
@@ -264,6 +379,7 @@ export function CallMonitorScreen() {
                     throw new Error(result.toUpperCase());
                 }
             });
+            if (mounted.current) setCaptureStatus('idle');
         } catch {
             if (mounted.current) {
                 setCaptureStatus(startFailure);
@@ -275,6 +391,9 @@ export function CallMonitorScreen() {
     }
 
     async function stopCapture() {
+        clearInterimFlush();
+        setStickyAlert(null);
+        setChunksAnalyzed(0);
         dispatch({ type: 'stop-requested' });
         setWarningAudioStatus(warningAudioRef.current.stop());
         const activeSession = sessionRef.current;
@@ -282,23 +401,25 @@ export function CallMonitorScreen() {
         await activeSession?.stop();
     }
 
+    const displayedAnalysis = state.analysis ?? stickyAlert;
+
     async function playWarningAudio() {
-        if (!state.analysis) return;
+        if (!displayedAnalysis) return;
         const status = await warningAudioRef.current.play(
-            state.analysis.audioStatus,
-            state.analysis.audio,
+            displayedAnalysis.audioStatus,
+            displayedAnalysis.audio,
         );
         if (mounted.current) setWarningAudioStatus(status);
     }
 
-    const intervention = mapCallIntervention(state.analysis);
+    const intervention = mapCallIntervention(displayedAnalysis);
     const isActive =
         state.phase === 'connecting' ||
         state.phase === 'server-session' ||
         state.phase === 'listening' ||
         state.phase === 'analyzing';
     const showIntervention =
-        state.analysis !== null ||
+        displayedAnalysis !== null ||
         state.phase === 'listening' ||
         state.phase === 'analyzing';
 
@@ -309,10 +430,10 @@ export function CallMonitorScreen() {
     const hasVoiceWarningStage =
         intervention.kind === 'warning' || intervention.kind === 'high-risk';
     const canPlayWarningAudio =
-        state.analysis !== null &&
-        state.analysis.riskScore >= 75 &&
-        state.analysis.audioStatus === 'available' &&
-        isValidCallAudio(state.analysis.audio);
+        displayedAnalysis !== null &&
+        displayedAnalysis.riskScore >= 75 &&
+        displayedAnalysis.audioStatus === 'available' &&
+        isValidCallAudio(displayedAnalysis.audio);
 
     return (
         <FamilyPage>
@@ -499,19 +620,28 @@ export function CallMonitorScreen() {
 
             {isActive && (
                 <View className="min-h-24 gap-2 rounded-2xl border border-border bg-card p-4">
-                    <Text className="font-semibold">
-                        Bản xem trước tạm thời
-                    </Text>
+                    <View className="flex-row items-center justify-between gap-2">
+                        <Text className="font-semibold">
+                            Bản xem trước tạm thời
+                        </Text>
+                        <Text className="text-xs text-muted-foreground">
+                            Đã phân tích {chunksAnalyzed} đoạn
+                        </Text>
+                    </View>
                     <Text accessibilityLiveRegion="polite">
                         {state.transcriptPreview ||
-                            'Chưa có nội dung nhận dạng.'}
+                            'Đang lắng nghe lời thoại...'}
                     </Text>
                 </View>
             )}
 
             {showIntervention && (
                 <View
-                    className="gap-2 rounded-2xl border border-border bg-card p-4"
+                    className={`gap-2 rounded-2xl border p-4 ${
+                        hasVoiceWarningStage
+                            ? 'border-destructive bg-destructive/10'
+                            : 'border-border bg-card'
+                    }`}
                     accessibilityRole={
                         intervention.kind === 'high-risk' ? 'alert' : 'none'
                     }
@@ -529,16 +659,16 @@ export function CallMonitorScreen() {
                                     'Cẩn trọng và xác minh người gọi.'
                                   : 'Nguy cơ cao — hãy dừng và xác minh.'}
                     </Text>
-                    {state.analysis && (
+                    {displayedAnalysis && (
                         <Text>
-                            Mức rủi ro {state.analysis.riskScore}/100 · Giai
-                            đoạn {state.analysis.stage}
+                            Mức rủi ro {displayedAnalysis.riskScore}/100 · Giai
+                            đoạn {displayedAnalysis.stage}
                         </Text>
                     )}
                     {intervention.kind === 'high-risk' && (
                         <>
-                            {state.analysis?.voiceWarning && (
-                                <Text>{state.analysis.voiceWarning}</Text>
+                            {displayedAnalysis?.voiceWarning && (
+                                <Text>{displayedAnalysis.voiceWarning}</Text>
                             )}
                             <Text accessibilityLiveRegion="polite">
                                 {alertConfirmationText(

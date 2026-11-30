@@ -4,7 +4,6 @@ import {
     ActivityIndicator,
     Image,
     KeyboardAvoidingView,
-    Linking,
     Platform,
     Pressable,
     RefreshControl,
@@ -35,7 +34,6 @@ import { MobileShieldHubTab } from '@/features/profile/components/MobileShieldHu
 import { MobileUserMenuSheet } from '@/features/profile/components/MobileUserMenuSheet';
 import { MOBILE_ILLUSTRATIONS } from '@/features/profile/constants/illustrations';
 import { ProfilePreferencesSection } from '@/features/profile/components/ProfilePreferencesSection';
-import { ProfileSafetyContactsCard } from '@/features/profile/components/ProfileSafetyContactsCard';
 import { useMobileProfileExtras } from '@/features/profile/hooks/use-profile-extras';
 import {
     computeSafetyScore,
@@ -63,7 +61,6 @@ const ACTIVITY_TIME_FORMATTER = new Intl.DateTimeFormat('vi-VN', {
 const TAB_TITLES: Record<MobileNavTab, string> = {
     overview: 'Tổng quan',
     shield: 'Khiên bảo vệ',
-    contacts: 'Danh bạ & STK',
     settings: 'Hồ sơ & Cài đặt',
 };
 
@@ -129,10 +126,6 @@ function ProfileHub({
         setAvatarFrame,
         updateIdentity,
         updatePreferences,
-        addEmergencyContact,
-        removeEmergencyContact,
-        addTrustedAccount,
-        removeTrustedAccount,
         resetExtras,
     } = useMobileProfileExtras(user.id, user.displayName);
 
@@ -225,7 +218,10 @@ function ProfileHub({
             status: extras.preferences.coSignAlertEnabled
                 ? `Đồng duyệt từ ${formatVnd(extras.preferences.coSignThresholdVnd)}`
                 : 'Đang tạm tắt',
-            detail: `${families.length} gia đình · ${extras.emergencyContacts.length} số khẩn cấp`,
+            detail:
+                families.length > 0
+                    ? `${families.length} vòng tròn gia đình đã kết nối đồng bộ`
+                    : 'Tạo hoặc tham gia gia đình để đồng duyệt giao dịch lớn',
             active: extras.preferences.coSignAlertEnabled,
             onPress: openFamilyLayer,
         },
@@ -463,66 +459,6 @@ function ProfileHub({
                                     ))}
                                 </View>
 
-                                {/* Family Vault Summary */}
-                                <Card className="gap-0 rounded-2xl border-border bg-card py-0">
-                                    <CardHeader className="flex-row items-center justify-between px-5 pt-5">
-                                        <View className="flex-1">
-                                            <CardTitle className="text-base font-bold text-foreground">
-                                                Kho an toàn gia đình
-                                            </CardTitle>
-                                            <CardDescription className="text-xs">
-                                                Gọi nhanh người thân &amp; đối
-                                                chiếu STK tin cậy.
-                                            </CardDescription>
-                                        </View>
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            className="rounded-lg px-3"
-                                            onPress={() => setTab('contacts')}
-                                        >
-                                            <Text className="text-xs font-semibold text-foreground">
-                                                Quản lý
-                                            </Text>
-                                        </Button>
-                                    </CardHeader>
-
-                                    <CardContent className="gap-3 px-5 pb-5 pt-3">
-                                        {extras.emergencyContacts.length ===
-                                        0 ? (
-                                            <Text className="text-xs leading-5 text-muted-foreground">
-                                                Chưa có liên hệ khẩn cấp. Bấm
-                                                Quản lý để thêm số điện thoại
-                                                con cháu.
-                                            </Text>
-                                        ) : (
-                                            <View className="gap-2">
-                                                {extras.emergencyContacts
-                                                    .slice(0, 3)
-                                                    .map((c) => (
-                                                        <Pressable
-                                                            key={c.id}
-                                                            onPress={() =>
-                                                                void Linking.openURL(
-                                                                    `tel:${c.phone}`,
-                                                                )
-                                                            }
-                                                            className="flex-row items-center justify-between rounded-xl border border-border bg-background px-3.5 py-2.5"
-                                                        >
-                                                            <Text className="text-xs font-bold text-foreground">
-                                                                {c.name} (
-                                                                {c.relation})
-                                                            </Text>
-                                                            <Text className="text-xs font-bold text-primary">
-                                                                Gọi {c.phone}
-                                                            </Text>
-                                                        </Pressable>
-                                                    ))}
-                                            </View>
-                                        )}
-                                    </CardContent>
-                                </Card>
-
                                 {/* Recent Activity Feed */}
                                 <Card className="gap-0 rounded-2xl border-border bg-card py-0">
                                     <CardHeader className="px-5 pt-5">
@@ -570,35 +506,16 @@ function ProfileHub({
                         {tab === 'shield' && (
                             <MobileShieldHubTab
                                 preferences={extras.preferences}
-                                emergencyContacts={extras.emergencyContacts}
-                                trustedAccountsCount={
-                                    extras.trustedAccounts.length
-                                }
+                                familiesCount={families.length}
                                 primaryFamily={primaryFamily}
                                 onOpenXRay={() => router.push('/xray')}
                                 onOpenCallProtection={openCallProtection}
                                 onOpenFamily={openFamilyLayer}
-                                onOpenContacts={() => setTab('contacts')}
                                 onUpdatePreferences={updatePreferences}
                             />
                         )}
 
-                        {/* TAB 3: DANH BẠ KHẨN CẤP & STK TIN CẬY */}
-                        {tab === 'contacts' && (
-                            <ProfileSafetyContactsCard
-                                largeText={largeText}
-                                emergencyContacts={extras.emergencyContacts}
-                                trustedAccounts={extras.trustedAccounts}
-                                onAddEmergencyContact={addEmergencyContact}
-                                onRemoveEmergencyContact={
-                                    removeEmergencyContact
-                                }
-                                onAddTrustedAccount={addTrustedAccount}
-                                onRemoveTrustedAccount={removeTrustedAccount}
-                            />
-                        )}
-
-                        {/* TAB 4: HỒ SƠ & CÀI ĐẶT */}
+                        {/* TAB 3: HỒ SƠ & CÀI ĐẶT */}
                         {tab === 'settings' && (
                             <>
                                 <Card className="gap-0 rounded-2xl border-border bg-card py-0">
@@ -835,12 +752,8 @@ function ProfileHub({
                 </ScrollView>
             </KeyboardAvoidingView>
 
-            {/* Fixed Bottom Navigation Bar (5 Tabs) */}
-            <MobileBottomNav
-                activeTab={tab}
-                onSelectTab={setTab}
-                contactsCount={extras.emergencyContacts.length}
-            />
+            {/* Fixed Bottom Navigation Bar (3 Tabs) */}
+            <MobileBottomNav activeTab={tab} onSelectTab={setTab} />
 
             <MobileUserMenuSheet
                 visible={userMenuOpen}

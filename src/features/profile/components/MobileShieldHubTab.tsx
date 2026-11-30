@@ -1,5 +1,5 @@
 // Tab Khiên bảo vệ trên Mobile: tách rõ 3 lớp độc lập (Lớp 1 X-Ray & Chat, Lớp 2 Giọng nói Cuộc gọi, Lớp 3 Gia đình & Đồng duyệt).
-import { Image, Linking, Pressable, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { Button } from '@/components/ui/button';
 import {
     Card,
@@ -15,47 +15,30 @@ import {
     formatVnd,
     THRESHOLD_OPTIONS_VND,
 } from '@/features/profile/utils/profile-extras';
-import type {
-    EmergencyContact,
-    SafetyPreferences,
-} from '@/features/profile/types/profile-extras';
+import type { SafetyPreferences } from '@/features/profile/types/profile-extras';
 import { ChatGuardControlCard } from '@/features/xray/components/ChatGuardControlCard';
 import { toast } from '@/lib/toast';
 
 interface MobileShieldHubTabProps {
     preferences: SafetyPreferences;
-    emergencyContacts: EmergencyContact[];
-    trustedAccountsCount: number;
+    familiesCount: number;
     primaryFamily: FamilySummary | null;
     onOpenXRay: () => void;
     onOpenCallProtection: () => void;
     onOpenFamily: () => void;
-    onOpenContacts: () => void;
     onUpdatePreferences: (patch: Partial<SafetyPreferences>) => void;
 }
 
 export function MobileShieldHubTab({
     preferences,
-    emergencyContacts,
-    trustedAccountsCount,
+    familiesCount,
     primaryFamily,
     onOpenXRay,
     onOpenCallProtection,
     onOpenFamily,
-    onOpenContacts,
     onUpdatePreferences,
 }: MobileShieldHubTabProps) {
     const bodyClass = preferences.largeTextMode ? 'text-base' : 'text-sm';
-    const primaryContact = emergencyContacts[0] ?? null;
-
-    const handleQuickCallFamily = () => {
-        if (!primaryContact) {
-            onOpenContacts();
-            toast.info('Hãy thêm số người thân để gọi xác minh 1 chạm.');
-            return;
-        }
-        void Linking.openURL(`tel:${primaryContact.phone}`);
-    };
 
     const handleSelectThreshold = (amount: number) => {
         onUpdatePreferences({ coSignThresholdVnd: amount });
@@ -235,8 +218,7 @@ export function MobileShieldHubTab({
                         </Text>
                         <View className="rounded-md bg-secondary px-2 py-0.5">
                             <Text className="text-[11px] font-semibold text-secondary-foreground">
-                                {emergencyContacts.length} số ·{' '}
-                                {trustedAccountsCount} STK
+                                {familiesCount} gia đình
                             </Text>
                         </View>
                     </View>
@@ -353,39 +335,6 @@ export function MobileShieldHubTab({
                             })}
                         </View>
                     </View>
-                </CardContent>
-            </Card>
-
-            {/* Gọi nhanh xác minh người thân */}
-            <Card className="gap-0 rounded-2xl border-border bg-card py-0">
-                <CardContent className="gap-3 px-5 py-5">
-                    <View className="gap-0.5">
-                        <Text className="text-base font-bold text-foreground">
-                            Nghi ngờ cuộc gọi lạ? Gọi xác minh ngay!
-                        </Text>
-                        <Text className="text-xs leading-5 text-muted-foreground">
-                            {primaryContact
-                                ? `Liên hệ ưu tiên: ${primaryContact.name} (${primaryContact.relation}) — ${primaryContact.phone}`
-                                : 'Chưa lưu số người thân khẩn cấp. Thêm ngay để gọi chỉ với 1 chạm.'}
-                        </Text>
-                    </View>
-                    <Button
-                        variant={primaryContact ? 'default' : 'outline'}
-                        className="h-11 w-full rounded-xl"
-                        onPress={handleQuickCallFamily}
-                    >
-                        <Text
-                            className={`font-bold ${
-                                primaryContact
-                                    ? 'text-primary-foreground'
-                                    : 'text-foreground'
-                            }`}
-                        >
-                            {primaryContact
-                                ? `Gọi ${primaryContact.name} ngay`
-                                : 'Thêm số khẩn cấp trong Danh bạ'}
-                        </Text>
-                    </Button>
                 </CardContent>
             </Card>
         </View>

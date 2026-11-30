@@ -5,8 +5,6 @@ import {
     createDefaultUserProfileExtras,
     getUserInitials,
     sanitizePhoneNumber,
-    validateEmergencyContact,
-    validateTrustedAccount,
 } from '@/features/profile/utils/profile-extras';
 
 describe('mobile profile-extras utils', () => {
@@ -16,54 +14,16 @@ describe('mobile profile-extras utils', () => {
         expect(getUserInitials('')).toBe('KS');
     });
 
-    it('sanitizes phone numbers and validates contacts & accounts', () => {
+    it('sanitizes phone numbers cleanly', () => {
         expect(sanitizePhoneNumber('0912-345 678')).toBe('0912345678');
-        expect(
-            validateEmergencyContact({
-                name: 'Con Minh',
-                relation: 'Con trai',
-                phone: '0912345678',
-            }),
-        ).toBeNull();
-        expect(
-            validateEmergencyContact({
-                name: 'A',
-                relation: 'Con',
-                phone: '0912345678',
-            }),
-        ).not.toBeNull();
-        expect(
-            validateTrustedAccount({
-                ownerName: 'Con Minh',
-                bankName: 'Vietcombank',
-                accountNumber: '0123456789',
-            }),
-        ).toBeNull();
     });
 
-    it('reaches 100 safety score when all protection items are set', () => {
+    it('reaches 100 safety score across the 4 core protection checks', () => {
         const base = createDefaultUserProfileExtras('Mẹ Lan');
-        const full = {
-            ...base,
-            emergencyContacts: [
-                {
-                    id: '1',
-                    name: 'Minh',
-                    relation: 'Con trai',
-                    phone: '0901234567',
-                },
-            ],
-            trustedAccounts: [
-                {
-                    id: '2',
-                    ownerName: 'Minh',
-                    bankName: 'Vietcombank',
-                    accountNumber: '0123456789',
-                    note: '',
-                },
-            ],
-        };
-        const result = computeSafetyScore(full, true);
+        const unverified = computeSafetyScore(base, false);
+        expect(unverified.score).toBe(75);
+
+        const result = computeSafetyScore(base, true);
         expect(result.score).toBe(100);
         expect(result.completedCount).toBe(result.totalCount);
     });
