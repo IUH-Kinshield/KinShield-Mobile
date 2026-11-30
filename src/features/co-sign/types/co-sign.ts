@@ -48,6 +48,23 @@ export type CoSignDetailScreenProps = {
     xrayNotApplied?: boolean;
 };
 
+export type CoSignNotificationFamilyProps = {
+    userId: string;
+    familyId: string;
+};
+
+export type CoSignNotificationCardProps = {
+    onOpen: () => void;
+};
+
+export type CoSignNotificationTarget = {
+    familyId: string;
+    requestId: string;
+};
+
+export type CoSignNotificationPermission =
+    'granted' | 'denied' | 'blocked' | 'unavailable';
+
 export type SimulationAttempt = {
     key: string;
     transfer: {

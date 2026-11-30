@@ -14,6 +14,7 @@ import { FamilyPage } from '@/features/family/components/FamilyPage';
 import { FamilyMembership } from '@/features/family/components/FamilyMembership';
 import { useActiveFamily } from '@/features/family/hooks/family-context';
 import { CoSignHistory } from '@/features/co-sign/components/CoSignHistory';
+import { CoSignAndroidNotificationButton } from '@/features/co-sign/components/CoSignAndroidNotificationButton';
 import { SimulationForm } from '@/features/co-sign/components/SimulationForm';
 import type { CoSignRiskRouteParams } from '@/features/co-sign/types/co-sign';
 
@@ -93,6 +94,7 @@ export function FamilyDashboard(risk: CoSignRiskRouteParams) {
                     {...risk}
                 />
             )}
+            {!isParent && <CoSignAndroidNotificationButton />}
             <CoSignHistory />
             <FamilyMembership />
         </FamilyPage>

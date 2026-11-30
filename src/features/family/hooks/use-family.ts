@@ -1,7 +1,7 @@
 // Đọc lại quyền theo phiên hiện tại. Polling nhẹ phục hồi danh sách khi native mất mạng hoặc chưa có room.
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type RefetchOptions } from '@tanstack/react-query';
 import { familyApi } from '@/features/family/api/family-api';
 import {
     familyKeys,
@@ -9,10 +9,11 @@ import {
 } from '@/features/family/utils/family-queries';
 
 // Đồng bộ khi quay lại từ nền, kể cả nếu Android/iOS không gửi sự kiện online cho React Query.
-function useForegroundRefresh(refresh: () => unknown) {
+function useForegroundRefresh(refresh: (options?: RefetchOptions) => unknown) {
     useEffect(() => {
         const listener = AppState.addEventListener('change', (state) => {
-            if (state === 'active') void refresh();
+            // Màn Gia đình và observer thông báo cùng dùng lại lượt đọc danh sách đang chạy.
+            if (state === 'active') void refresh({ cancelRefetch: false });
         });
         return () => listener.remove();
     }, [refresh]);

@@ -8,10 +8,11 @@ import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'nativewind';
 import '../../global.css';
 import { AppProviders } from '@/components/providers/AppProviders';
+import { CoSignNotificationBridge } from '@/features/co-sign/components/CoSignNotificationBridge';
 import { ShareIntentRedirectBridge } from '@/features/xray/components/ShareIntentRedirectBridge';
 import { NAV_THEME } from '@/lib/theme';
 
-// Cung cấp theme, Share Intent (Zalo -> X-Ray) và cache phiên cho toàn ứng dụng.
+// Cung cấp theme, cache phiên và nơi nhận thông báo Co-Sign khi app đang mở.
 export default function RootLayout() {
     const { colorScheme } = useColorScheme();
 
@@ -29,6 +30,7 @@ export default function RootLayout() {
                             style={colorScheme === 'dark' ? 'light' : 'dark'}
                         />
                         <ShareIntentRedirectBridge />
+                        <CoSignNotificationBridge />
                         <Stack>
                             <Stack.Screen
                                 name="index"

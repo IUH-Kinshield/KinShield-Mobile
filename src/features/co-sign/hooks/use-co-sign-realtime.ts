@@ -1,4 +1,4 @@
-// Một subscription cho mỗi layout family. Socket chỉ báo hiệu, dữ liệu luôn đọc lại qua REST.
+// Một subscription theo family. Socket báo hiệu để cập nhật REST và hiện thông báo trong app.
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
@@ -27,6 +27,7 @@ export function useCoSignRealtime(
     userId: string,
     familyId: string,
     enabled: boolean,
+    onPendingRequest?: (requestId: string) => void,
 ) {
     const client = useQueryClient();
 
@@ -107,11 +108,10 @@ export function useCoSignRealtime(
             }
         }
 
-        // Kết nối mới có thể đã bỏ lỡ nhiều event. Reset cache event và lấy snapshot chuẩn.
+        // Kết nối mới lấy lại snapshot, giữ version đã thấy để không phát lại thông báo cùng phiên.
         socket.on('connect', () => {
             clearRetry();
             triedRefresh = false;
-            seen.clear();
             synchronize();
         });
 
@@ -156,6 +156,15 @@ export function useCoSignRealtime(
             void client.invalidateQueries({
                 queryKey: coSignKeys.list(userId, familyId),
             });
+            // Chỉ báo yêu cầu mới. Nếu HTTP đã thấy kết quả cuối, bỏ tín hiệu pending đến muộn.
+            if (
+                event.status === 'PENDING_REVIEW' &&
+                event.version === 1 &&
+                (!cached ||
+                    (cached.snapshot.status === 'PENDING_REVIEW' &&
+                        cached.snapshot.version === event.version))
+            )
+                onPendingRequest?.(event.requestId);
         });
 
         const lifecycle = AppState.addEventListener('change', (state) => {
@@ -186,5 +195,5 @@ export function useCoSignRealtime(
         const unsubscribe = subscribeSessionRevision(dispose);
         void start();
         return dispose;
-    }, [client, enabled, familyId, userId]);
+    }, [client, enabled, familyId, onPendingRequest, userId]);
 }

@@ -1,4 +1,4 @@
-// Mọi route Co-Sign con dùng cùng membership và socket trong phạm vi gia đình.
+// Mọi route Co-Sign con dùng cùng membership, còn Máy Con nhận realtime từ layout gốc.
 import { Redirect, Slot, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator } from 'react-native';
 import {
@@ -14,7 +14,7 @@ import { useCoSignRealtime } from '@/features/co-sign/hooks/use-co-sign-realtime
 import { classifyFamilyError } from '@/features/co-sign/utils/co-sign-errors';
 import { isUuid } from '@/features/co-sign/utils/co-sign-state';
 
-// Giữ một socket cho cả danh sách và chi tiết. Ẩn dữ liệu ngay khi API xác nhận mất quyền.
+// Giữ socket Cha/Mẹ cho danh sách và chi tiết. Ẩn dữ liệu ngay khi API xác nhận mất quyền.
 function FamilyScope({ familyId }: { familyId: string }) {
     const userId = useFamilyUser();
     const family = useFamilyDetails(userId, familyId);
@@ -25,7 +25,12 @@ function FamilyScope({ familyId }: { familyId: string }) {
         issue === 'missing' ||
         issue === 'forbidden' ||
         issue === 'unauthorized';
-    useCoSignRealtime(userId, familyId, Boolean(family.data) && !denied);
+    // Máy Con có socket ở layout gốc để nhận từ màn khác, tránh đăng ký thêm khi xem chi tiết.
+    useCoSignRealtime(
+        userId,
+        familyId,
+        family.data?.viewerRole === 'PARENT' && !denied,
+    );
 
     if (!family.data || denied) {
         return (
