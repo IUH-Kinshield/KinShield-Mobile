@@ -42,4 +42,6 @@ export interface XRayAnalysisResult {
     };
     engine: string;
     analyzedAt: string;
+    riskAssessmentId?: string;
+    riskRecipientRef?: string;
 }

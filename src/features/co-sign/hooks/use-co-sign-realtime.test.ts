@@ -215,6 +215,70 @@ describe('Co-Sign socket lifecycle', () => {
         ]);
     });
 
+    // Một yêu cầu mới mở thông báo đúng một lần, kể cả khi socket kết nối lại.
+    it('reports only a fresh pending request once across reconnects', async () => {
+        const notify = vi.fn();
+        useCoSignRealtime(user, family, true, notify);
+        await vi.waitFor(() =>
+            expect(harness.socket.connect).toHaveBeenCalledOnce(),
+        );
+
+        const update = harness.listeners.get('co_sign.updated');
+        const pending = { requestId, version: 1, status: 'PENDING_REVIEW' };
+        update?.({ ...pending, requestId: 'invalid-id' });
+        update?.({
+            ...pending,
+            requestId: 'c8720ddb-88c3-40cd-a52e-2b850032fb4e',
+            status: 'NOT_REQUIRED',
+        });
+        expect(notify).not.toHaveBeenCalled();
+
+        update?.(pending);
+        harness.listeners.get('connect')?.();
+        update?.(pending);
+        update?.({ ...pending, status: 'APPROVED', version: 2 });
+        expect(notify).toHaveBeenCalledExactlyOnceWith(requestId);
+    });
+
+    // Snapshot cuối do API trả thắng event pending, cả khi version của giao dịch hết hạn chưa tăng.
+    it.each([
+        { version: 1, status: 'EXPIRED' },
+        { version: 2, status: 'BLOCKED' },
+    ])('skips an alert when HTTP already shows $status', async (snapshot) => {
+        const notify = vi.fn();
+        harness.getQueryData.mockReturnValue({ snapshot });
+        useCoSignRealtime(user, family, true, notify);
+        await vi.waitFor(() =>
+            expect(harness.socket.connect).toHaveBeenCalledOnce(),
+        );
+
+        harness.listeners.get('co_sign.updated')?.({
+            requestId,
+            version: 1,
+            status: 'PENDING_REVIEW',
+        });
+        expect(notify).not.toHaveBeenCalled();
+    });
+
+    // Event lúc app ở nền hoặc từ phiên đã logout không được đưa vào toast.
+    it('ignores pending events in the background and after a session change', async () => {
+        const notify = vi.fn();
+        useCoSignRealtime(user, family, true, notify);
+        await vi.waitFor(() =>
+            expect(harness.socket.connect).toHaveBeenCalledOnce(),
+        );
+
+        const update = harness.listeners.get('co_sign.updated');
+        const pending = { requestId, version: 1, status: 'PENDING_REVIEW' };
+        changeState('background');
+        update?.(pending);
+        harness.revision++;
+        harness.revisionListener?.();
+        changeState('active');
+        update?.(pending);
+        expect(notify).not.toHaveBeenCalled();
+    });
+
     // HTTP đã xoay token trong lúc mất kết nối thì handshake dùng token mới mà không xoay lần nữa.
     it('reuses the latest HTTP token after an unauthorized reconnect', async () => {
         useCoSignRealtime(user, family, true);

@@ -50,6 +50,7 @@ function formatVnd(amount: number): string {
     return `${VND_FORMATTER.format(amount)}₫`;
 }
 
+// Hiện kết quả X-Ray và mở Gia đình với lựa chọn phù hợp khi Core đã cấp mã đồng duyệt.
 export function XRayResultCard({ result, onOpenFamily }: XRayResultCardProps) {
     const [showDetails, setShowDetails] = useState(false);
     const style = LEVEL_STYLES[result.level];
@@ -107,6 +108,12 @@ export function XRayResultCard({ result, onOpenFamily }: XRayResultCardProps) {
                     </View>
                 )}
 
+                {result.riskScore >= 75 && !result.riskAssessmentId && (
+                    <Text className="text-sm text-muted-foreground">
+                        Chưa có mã đính kèm cho lần soi này. Thử soi lại nếu bạn
+                        muốn gửi kèm cảnh báo.
+                    </Text>
+                )}
                 {isRisky && (
                     <Button
                         testID="xray-open-family"
@@ -114,7 +121,9 @@ export function XRayResultCard({ result, onOpenFamily }: XRayResultCardProps) {
                         onPress={onOpenFamily}
                     >
                         <Text className="font-bold text-primary-foreground">
-                            Gọi xác minh / Đồng duyệt với con
+                            {result.riskAssessmentId
+                                ? 'Đồng duyệt với người thân'
+                                : 'Mở Vòng tròn Gia đình'}
                         </Text>
                     </Button>
                 )}

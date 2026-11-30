@@ -105,8 +105,8 @@ export function useRestoreSession() {
     });
 }
 
-// Android/iOS gọi lại /me khi trở về foreground để xoay token nếu cần.
-export function useCurrentUser() {
+// Android/iOS gọi lại /me khi trở về foreground. Observer chạy nền trong UI có thể tắt toast lỗi.
+export function useCurrentUser(showErrors = true) {
     const query = useQuery({
         queryKey: ['auth', 'me'],
         queryFn: authService.getCurrentUser,
@@ -118,16 +118,21 @@ export function useCurrentUser() {
         if (usesAuthCookies) return;
 
         const listener = AppState.addEventListener('change', (state) => {
-            if (state === 'active') void refetch();
+            // Hồ sơ và thông báo cùng quan sát /me, nên dùng chung lượt đọc đang chạy.
+            if (state === 'active') void refetch({ cancelRefetch: false });
         });
         return () => listener.remove();
     }, [refetch]);
 
     useEffect(() => {
-        if (query.error && !isUnauthorizedProfileError(query.error)) {
+        if (
+            showErrors &&
+            query.error &&
+            !isUnauthorizedProfileError(query.error)
+        ) {
             toast.error(getApiErrorMessage(query.error));
         }
-    }, [query.error]);
+    }, [query.error, showErrors]);
 
     return query;
 }

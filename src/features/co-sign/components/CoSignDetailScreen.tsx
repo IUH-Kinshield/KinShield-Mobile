@@ -16,7 +16,10 @@ import {
     formatVnd,
 } from '@/features/co-sign/utils/co-sign-state';
 import { classifyFamilyError } from '@/features/co-sign/utils/co-sign-errors';
-import type { CoSignAction } from '@/features/co-sign/types/co-sign';
+import type {
+    CoSignAction,
+    CoSignDetailScreenProps,
+} from '@/features/co-sign/types/co-sign';
 import {
     FamilyIssue,
     FamilyPage,
@@ -26,8 +29,11 @@ import {
     useFamilyUser,
 } from '@/features/family/hooks/family-context';
 
-// Chỉ hiện nút khi còn hạn và đúng vai trò; trạng thái cuối và quyết định luôn đến từ HTTP.
-export function CoSignDetailScreen({ requestId }: { requestId: string }) {
+// Hiện thao tác còn hạn theo vai trò và lý do từ Core. Cảnh báo đính kèm chỉ hiện với Cha/Mẹ.
+export function CoSignDetailScreen({
+    requestId,
+    xrayNotApplied,
+}: CoSignDetailScreenProps) {
     const userId = useFamilyUser();
     const family = useActiveFamily();
     const query = useCoSignDetail(userId, family.id, requestId);
@@ -70,6 +76,17 @@ export function CoSignDetailScreen({ requestId }: { requestId: string }) {
                     </CardHeader>
                     <CardContent className="gap-4">
                         <CoSignReasons reasons={snapshot.reasonCodes} />
+                        {family.viewerRole === 'PARENT' &&
+                            xrayNotApplied &&
+                            !snapshot.reasonCodes.includes('HIGH_RISK') && (
+                                <Text
+                                    accessibilityLiveRegion="polite"
+                                    className="text-sm text-destructive"
+                                >
+                                    Cảnh báo X-Ray chưa được áp dụng cho yêu cầu
+                                    này. Bạn có thể quay lại X-Ray để soi lại.
+                                </Text>
+                            )}
                         {snapshot.expiresAt && (
                             <Text>
                                 Hạn xác minh{' '}

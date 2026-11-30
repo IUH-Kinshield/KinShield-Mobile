@@ -20,7 +20,10 @@ import {
     newerDetail,
     parseVnd,
 } from '@/features/co-sign/utils/co-sign-state';
-import { isUncertainError } from '@/features/co-sign/utils/co-sign-errors';
+import {
+    classifyFamilyError,
+    isUncertainError,
+} from '@/features/co-sign/utils/co-sign-errors';
 import { FamilyIssue } from '@/features/family/components/FamilyPage';
 import {
     useActiveFamily,
@@ -28,19 +31,27 @@ import {
 } from '@/features/family/hooks/family-context';
 import type {
     CoSignDetail,
+    CoSignRiskRouteParams,
     SimulationAttempt,
     TimedCoSign,
 } from '@/features/co-sign/types/co-sign';
 import { getSessionRevision } from '@/lib/api/client';
 
-// Chỉ Core quyết định giao dịch có cần giữ. Lỗi mất phản hồi khóa dữ liệu form để lần thử lại dùng cùng key.
-export function SimulationForm() {
+// Chuyển tham chiếu cảnh báo cùng giao dịch để Core quyết định điều kiện giữ.
+// Khi mất phản hồi, giữ nguyên giao dịch và mã cho lần thử lại.
+export function SimulationForm({
+    riskAssessmentId,
+    riskRecipientRef,
+    riskSessionRevision,
+}: CoSignRiskRouteParams) {
     const userId = useFamilyUser();
     const family = useActiveFamily();
     const client = useQueryClient();
     const router = useRouter();
     const [amountText, setAmount] = useState('');
-    const [recipient, setRecipient] = useState('');
+    const [recipient, setRecipient] = useState(
+        riskRecipientRef ? 'Người nhận từ VietQR' : '',
+    );
     const [unconfirmed, setUnconfirmed] = useState<SimulationAttempt | null>(
         null,
     );
@@ -48,19 +59,36 @@ export function SimulationForm() {
     const [error, setError] = useState<unknown>(null);
     const sending = useRef(false);
     const amount = parseVnd(amountText, 1, 2_147_483_647);
+    const guardianRequired =
+        classifyFamilyError(error).kind === 'guardian-required';
 
-    // Dùng cùng attempt khi Core có thể đã commit. Chặn hai lần chạm trong cùng lượt render.
+    // Bỏ cả liên kết VietQR khi đổi người nhận hoặc sau khi Core chốt kết quả tạo.
+    function detachRisk() {
+        router.setParams({
+            riskAssessmentId: undefined,
+            riskRecipientRef: undefined,
+            riskSessionRevision: undefined,
+        });
+    }
+
+    // Dùng cùng attempt khi Core có thể đã commit. Khi Core trả kết quả, bỏ mã khỏi form
+    // để lần tạo mới không tự gửi lại bằng chứng của giao dịch trước.
     async function submit() {
+        const revision = getSessionRevision();
         if (
             sending.current ||
             amount === null ||
             !recipient.trim() ||
+            (riskAssessmentId && riskSessionRevision !== String(revision)) ||
             family.viewerRole !== 'PARENT'
         )
             return;
-        const revision = getSessionRevision();
         const attempt =
-            unconfirmed ?? makeSimulationAttempt(amount, recipient, randomUUID);
+            unconfirmed ??
+            makeSimulationAttempt(amount, recipient, randomUUID, {
+                riskAssessmentId,
+                riskRecipientRef,
+            });
         sending.current = true;
         setPending(true);
         setError(null);
@@ -78,15 +106,33 @@ export function SimulationForm() {
             setUnconfirmed(null);
             setAmount('');
             setRecipient('');
+            // Dựa vào lý do thực tế từ Core để báo cảnh báo hết hiệu lực hoặc sai phạm vi.
+            const submittedWithRisk = Boolean(
+                attempt.transfer.riskAssessmentId,
+            );
+            const xrayNotApplied =
+                submittedWithRisk &&
+                !result.snapshot.reasonCodes.includes('HIGH_RISK');
+            if (submittedWithRisk) detachRisk();
             router.push({
                 pathname: '/family/[familyId]/co-sign/[requestId]',
-                params: { familyId: family.id, requestId },
+                params: {
+                    familyId: family.id,
+                    requestId,
+                    ...(xrayNotApplied ? { xrayNotApplied: '1' } : {}),
+                },
             });
         } catch (failure) {
             if (revision !== getSessionRevision()) return;
             // Một lỗi xác thực sau timeout vẫn chưa chứng minh lần gửi trước đã bị từ chối.
+            // Khi cần ghép Guardian, mã có thể đã gắn với giao dịch. Giữ đúng mã và key để thử lại.
+            const needsGuardian =
+                Boolean(attempt.transfer.riskAssessmentId) &&
+                classifyFamilyError(failure).kind === 'guardian-required';
             setUnconfirmed(
-                isUncertainError(failure) || unconfirmed ? attempt : null,
+                isUncertainError(failure) || unconfirmed || needsGuardian
+                    ? attempt
+                    : null,
             );
             setError(failure);
         } finally {
@@ -110,6 +156,12 @@ export function SimulationForm() {
                 </CardDescription>
             </CardHeader>
             <CardContent className="gap-3 px-5 pb-5 pt-4">
+                {riskAssessmentId && (
+                    <Text className="text-xs font-semibold text-primary">
+                        Đã đính kèm cảnh báo để Core kiểm tra khi bạn gửi giao
+                        dịch.
+                    </Text>
+                )}
                 <Text className="text-xs font-semibold text-muted-foreground">
                     Số tiền (đồng)
                 </Text>
@@ -134,8 +186,19 @@ export function SimulationForm() {
                     maxLength={80}
                     value={recipient}
                     onChangeText={setRecipient}
-                    editable={!pending && !unconfirmed}
+                    editable={!riskRecipientRef && !pending && !unconfirmed}
                 />
+                {riskRecipientRef && (
+                    <Button
+                        variant="outline"
+                        disabled={
+                            pending || Boolean(unconfirmed && !guardianRequired)
+                        }
+                        onPress={detachRisk}
+                    >
+                        <Text>Đổi người nhận</Text>
+                    </Button>
+                )}
                 {amountText.length > 0 && amount === null && (
                     <Text
                         accessibilityLiveRegion="polite"
@@ -145,7 +208,7 @@ export function SimulationForm() {
                     </Text>
                 )}
                 {Boolean(error) && <FamilyIssue error={error} />}
-                {unconfirmed && (
+                {unconfirmed && !guardianRequired && (
                     <Text
                         accessibilityLiveRegion="polite"
                         className="text-xs text-muted-foreground"
