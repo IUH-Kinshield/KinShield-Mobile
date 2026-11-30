@@ -52,11 +52,11 @@ export function isActiveCallState(state: CallState | null): boolean {
 export function describeCallState(state: CallState | null): string | null {
     switch (state) {
         case 'incoming':
-            return 'Phát hiện cuộc gọi đến — hãy bật loa ngoài và nhấn Bắt đầu nghe nếu bạn nghi ngờ.';
+            return 'Phát hiện cuộc gọi đến — KinShield sẽ tự bắt đầu nghe khi cuộc gọi kết nối nếu bạn đã bật bảo vệ.';
         case 'dialing':
-            return 'Phát hiện cuộc gọi đi — hãy bật loa ngoài và nhấn Bắt đầu nghe khi cần bảo vệ.';
+            return 'Đang gọi — KinShield sẽ tự bắt đầu nghe khi cuộc gọi kết nối nếu bạn đã bật bảo vệ.';
         case 'connected':
-            return 'Đang trong cuộc gọi — bật loa ngoài và nhấn Bắt đầu nghe để KinShield phân tích.';
+            return 'Cuộc gọi đã kết nối — bật loa ngoài để mic nghe rõ người gọi.';
         case 'disconnected':
             return 'Cuộc gọi đã kết thúc. Bạn có thể dừng phiên bảo vệ để xóa dữ liệu tạm.';
         default:

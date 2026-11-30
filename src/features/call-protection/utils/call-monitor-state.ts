@@ -181,6 +181,22 @@ export function isValidCallAudio(audio: unknown): audio is Uint8Array | ArrayBuf
     return audio instanceof Uint8Array && audio.byteLength > 0;
 }
 
+export function shouldStartAutoCallMonitoring(input: {
+    callState: string | null;
+    detectionEnabled: boolean;
+    consentAccepted: boolean;
+    permissionGranted: boolean;
+    alreadyStartedForCall: boolean;
+}): boolean {
+    return (
+        input.callState === 'connected' &&
+        input.detectionEnabled &&
+        input.consentAccepted &&
+        input.permissionGranted &&
+        !input.alreadyStartedForCall
+    );
+}
+
 export function mapCallIntervention(
     analysis: CallAnalysisEvent | null,
 ): CallIntervention {

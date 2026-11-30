@@ -5,7 +5,34 @@ import {
     isValidCallAudio,
     mapCallIntervention,
     reduceCallMonitorState,
+    shouldStartAutoCallMonitoring,
 } from '@/features/call-protection/utils/call-monitor-state';
+
+describe('shouldStartAutoCallMonitoring', () => {
+    const ready = {
+        callState: 'connected',
+        detectionEnabled: true,
+        consentAccepted: true,
+        permissionGranted: true,
+        alreadyStartedForCall: false,
+    };
+
+    it('starts only for a connected call after consent and permission', () => {
+        expect(shouldStartAutoCallMonitoring(ready)).toBe(true);
+        expect(shouldStartAutoCallMonitoring({ ...ready, callState: 'incoming' })).toBe(false);
+        expect(shouldStartAutoCallMonitoring({ ...ready, callState: 'dialing' })).toBe(false);
+    });
+
+    it('does not start when detection, consent, or microphone permission is missing', () => {
+        expect(shouldStartAutoCallMonitoring({ ...ready, detectionEnabled: false })).toBe(false);
+        expect(shouldStartAutoCallMonitoring({ ...ready, consentAccepted: false })).toBe(false);
+        expect(shouldStartAutoCallMonitoring({ ...ready, permissionGranted: false })).toBe(false);
+    });
+
+    it('does not start twice for the same call', () => {
+        expect(shouldStartAutoCallMonitoring({ ...ready, alreadyStartedForCall: true })).toBe(false);
+    });
+});
 
 function analysis(
     riskScore: number,
