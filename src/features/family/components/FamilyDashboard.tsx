@@ -15,8 +15,10 @@ import { FamilyMembership } from '@/features/family/components/FamilyMembership'
 import { useActiveFamily } from '@/features/family/hooks/family-context';
 import { CoSignHistory } from '@/features/co-sign/components/CoSignHistory';
 import { SimulationForm } from '@/features/co-sign/components/SimulationForm';
+import type { CoSignRiskRouteParams } from '@/features/co-sign/types/co-sign';
 
-export function FamilyDashboard() {
+// Chỉ Cha/Mẹ thấy form có thể gửi giao dịch cùng tham chiếu cảnh báo.
+export function FamilyDashboard(risk: CoSignRiskRouteParams) {
     const family = useActiveFamily();
     const router = useRouter();
     const isParent = family.viewerRole === 'PARENT';
@@ -85,7 +87,12 @@ export function FamilyDashboard() {
             </Card>
 
             {/* Lớp 3: Đồng duyệt giao dịch & Thành viên gia đình */}
-            {isParent && <SimulationForm />}
+            {isParent && (
+                <SimulationForm
+                    key={risk.riskAssessmentId ?? 'manual'}
+                    {...risk}
+                />
+            )}
             <CoSignHistory />
             <FamilyMembership />
         </FamilyPage>

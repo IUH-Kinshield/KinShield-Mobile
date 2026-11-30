@@ -1,6 +1,7 @@
 // Màn đầu của Co-Sign cho người dùng mở gia đình đã ghép hoặc dùng lời mời mới.
 import { useState } from 'react';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { readCoSignRiskParams } from '@/features/co-sign/utils/co-sign-state';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ActivityIndicator, View } from 'react-native';
 import { Button } from '@/components/ui/button';
@@ -14,7 +15,10 @@ import {
 } from '@/features/family/components/FamilyPage';
 import { useFamilyUser } from '@/features/family/hooks/family-context';
 import { useFamilyList } from '@/features/family/hooks/use-family';
-import type { FamilyFormAction } from '@/features/family/types/family';
+import type {
+    FamilyFormAction,
+    FamilySummary,
+} from '@/features/family/types/family';
 import { familyKeys } from '@/features/family/utils/family-queries';
 import { getSessionRevision } from '@/lib/api/client';
 
@@ -23,11 +27,27 @@ export function FamilyPicker() {
     const userId = useFamilyUser();
     const client = useQueryClient();
     const router = useRouter();
+    const params = useLocalSearchParams();
+    const risk = readCoSignRiskParams(params, getSessionRevision());
     const families = useFamilyList(userId);
     const [name, setName] = useState('');
     const [code, setCode] = useState('');
     const invitationCode = code.trim();
     const validCode = /^[A-Za-z0-9_-]{43}$/.test(invitationCode);
+
+    // Chỉ chuyển cảnh báo khi mở gia đình với vai trò Cha/Mẹ trong phiên hiện tại.
+    function openFamily(family: FamilySummary) {
+        router.push({
+            pathname: '/family/[familyId]',
+            params: {
+                familyId: family.id,
+                ...(family.viewerRole === 'PARENT'
+                    ? readCoSignRiskParams(params, getSessionRevision())
+                    : {}),
+            },
+        });
+    }
+
     const action = useMutation({
         // Core xác định role từ thao tác được phép, không nhận role do client gửi.
         mutationFn: ({ kind, value }: FamilyFormAction) =>
@@ -43,10 +63,7 @@ export function FamilyPicker() {
             void client.invalidateQueries({
                 queryKey: familyKeys.list(userId),
             });
-            router.push({
-                pathname: '/family/[familyId]',
-                params: { familyId: family.id },
-            });
+            openFamily(family);
         },
         onError: (_error, _action, revision) => {
             if (revision === getSessionRevision()) void families.refetch();
@@ -62,6 +79,12 @@ export function FamilyPicker() {
                 <Text className="text-base text-muted-foreground">
                     Ghép cặp để người thân xác minh giao dịch mô phỏng khi cần.
                 </Text>
+                {risk.riskAssessmentId && (
+                    <Text className="text-sm text-primary">
+                        Chọn gia đình mà bạn là Cha/Mẹ để gửi giao dịch kèm cảnh
+                        báo.
+                    </Text>
+                )}
             </View>
             {families.isPending && (
                 <ActivityIndicator accessibilityLabel="Đang tải gia đình" />
@@ -82,12 +105,7 @@ export function FamilyPicker() {
                     key={family.id}
                     variant="outline"
                     className="h-auto min-h-12 justify-start rounded-2xl p-4"
-                    onPress={() =>
-                        router.push({
-                            pathname: '/family/[familyId]',
-                            params: { familyId: family.id },
-                        })
-                    }
+                    onPress={() => openFamily(family)}
                 >
                     <View className="min-w-0 flex-1 gap-1">
                         <Text className="text-lg font-bold">{family.name}</Text>

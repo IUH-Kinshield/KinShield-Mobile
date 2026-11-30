@@ -7,6 +7,7 @@ import {
     newerDetail,
     newerPage,
     parseVnd,
+    readCoSignRiskParams,
     remainingMs,
 } from '@/features/co-sign/utils/co-sign-state';
 import type {
@@ -185,6 +186,70 @@ describe('Co-Sign mobile state', () => {
         expect(isNewUpdate(update, 2)).toBe(false);
         expect(isNewUpdate({ ...update, requestId: 'unknown' }, 1)).toBe(false);
         expect(isNewUpdate({ ...update, status: 'other' }, 1)).toBe(false);
+    });
+
+    // Giữ tham chiếu VietQR do Core cấp. Tham chiếu cũ, thiếu hoặc sai định dạng bị loại khi mở form.
+    it('copies only current-session risk references into a VietQR attempt', () => {
+        const params = {
+            riskAssessmentId: detail.snapshot.id,
+            riskRecipientRef: detail.snapshot.familyId,
+            riskSessionRevision: '4',
+        };
+        expect(readCoSignRiskParams(params, 5)).toEqual({});
+        expect(
+            readCoSignRiskParams({ ...params, riskAssessmentId: undefined }, 4),
+        ).toEqual({});
+        expect(
+            readCoSignRiskParams(
+                { ...params, riskRecipientRef: ['injected'] },
+                4,
+            ),
+        ).toEqual({});
+        const risk = readCoSignRiskParams(params, 4);
+        expect(risk).toEqual(params);
+        const uuid = vi
+            .fn()
+            .mockReturnValueOnce('key')
+            .mockReturnValueOnce('transaction');
+        expect(
+            makeSimulationAttempt(
+                2_000_000,
+                'Người nhận từ VietQR',
+                uuid,
+                risk,
+            ),
+        ).toMatchObject({
+            key: 'key',
+            transfer: {
+                transactionId: 'transaction',
+                riskAssessmentId: params.riskAssessmentId,
+                recipientRef: params.riskRecipientRef,
+                amountVnd: 2_000_000,
+            },
+        });
+        expect(uuid).toHaveBeenCalledTimes(2);
+    });
+
+    // Cảnh báo chung vẫn dùng mã đánh giá với tham chiếu mới của người nhận mô phỏng.
+    it('creates a new recipient reference for a generic X-Ray warning', () => {
+        const risk = readCoSignRiskParams(
+            {
+                riskAssessmentId: detail.snapshot.id,
+                riskSessionRevision: '4',
+            },
+            4,
+        );
+        const uuid = vi
+            .fn()
+            .mockReturnValueOnce('key')
+            .mockReturnValueOnce('transaction')
+            .mockReturnValueOnce('recipient');
+        expect(
+            makeSimulationAttempt(2_000_000, 'Demo', uuid, risk).transfer,
+        ).toMatchObject({
+            riskAssessmentId: detail.snapshot.id,
+            recipientRef: 'recipient',
+        });
     });
     // Nhãn được chuẩn hóa và mỗi giao dịch giữ một bộ key/ID bất biến cho retry.
     it('creates stable attempt data and validates VND input boundaries', () => {

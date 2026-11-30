@@ -5,9 +5,16 @@ import { isUuid } from '@/features/co-sign/utils/co-sign-state';
 
 // Route chỉ chọn màn. GET của feature dùng Bearer để xác minh quyền đọc.
 export default function CoSignDetailRoute() {
-    const { requestId } = useLocalSearchParams<{ requestId: string }>();
+    const { requestId, xrayNotApplied } = useLocalSearchParams<{
+        requestId: string;
+        xrayNotApplied?: string;
+    }>();
     return isUuid(requestId) ? (
-        <CoSignDetailScreen key={requestId} requestId={requestId} />
+        <CoSignDetailScreen
+            key={requestId}
+            requestId={requestId}
+            xrayNotApplied={xrayNotApplied === '1'}
+        />
     ) : (
         <Redirect href="/family" />
     );

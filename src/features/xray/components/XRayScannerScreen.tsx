@@ -1,5 +1,11 @@
 // Màn hình Soi 1 chạm X-Ray (Lớp 1): chọn/chụp ảnh bill, quét mã QR, nhận chia sẻ từ Zalo, chụp nhanh từ Khiên nổi & tiến độ 2 tầng.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from 'react';
 import {
     ActivityIndicator,
     Image,
@@ -25,6 +31,7 @@ import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { QrCameraModal } from '@/features/xray/components/QrCameraModal';
 import { XRayResultCard } from '@/features/xray/components/XRayResultCard';
+import { readCoSignRiskParams } from '@/features/co-sign/utils/co-sign-state';
 import { useAnalyzeXRay } from '@/features/xray/hooks/use-xray';
 import {
     normalizeXRayImageMime,
@@ -39,6 +46,10 @@ import {
 } from '@/features/xray/utils/tier1-preview';
 import { parseMobileVietQr } from '@/features/xray/utils/vietqr';
 import { getApiErrorMessage } from '@/lib/api/api-error';
+import {
+    getSessionRevision,
+    subscribeSessionRevision,
+} from '@/lib/api/client';
 import { THEME } from '@/lib/theme';
 
 interface AttachedImage {
@@ -48,6 +59,7 @@ interface AttachedImage {
     label: string;
 }
 
+// Soi đầu vào của người dùng và chuyển sang Gia đình khi họ chọn dùng cảnh báo.
 export function XRayScannerScreen() {
     const router = useRouter();
     const params = useLocalSearchParams<{
@@ -77,6 +89,30 @@ export function XRayScannerScreen() {
     const analyzeMutation = useAnalyzeXRay();
     const resetMutation = analyzeMutation.reset;
     const mutateAnalyze = analyzeMutation.mutate;
+    const analysis = analyzeMutation.data;
+    const sessionRevision = useSyncExternalStore(
+        subscribeSessionRevision,
+        getSessionRevision,
+        getSessionRevision,
+    );
+
+    // Mang hai UUID do Core cấp trong cùng phiên. Bằng chứng vẫn ở màn X-Ray.
+    function openFamily() {
+        if (!analysis || analysis.sessionRevision !== getSessionRevision())
+            return;
+        router.push({
+            pathname: '/family',
+            params: readCoSignRiskParams(
+                {
+                    riskAssessmentId: analysis.result.riskAssessmentId,
+                    riskRecipientRef: analysis.result.riskRecipientRef,
+                    riskSessionRevision: String(analysis.sessionRevision),
+                },
+                getSessionRevision(),
+            ),
+        });
+    }
+
 
     useEffect(() => {
         if (!analyzeMutation.isPending) return;
@@ -666,12 +702,13 @@ export function XRayScannerScreen() {
                         </Card>
                     )}
 
-                    {!analyzeMutation.isPending && analyzeMutation.data && (
-                        <XRayResultCard
-                            result={analyzeMutation.data}
-                            onOpenFamily={() => router.push('/family')}
-                        />
-                    )}
+                    {!analyzeMutation.isPending &&
+                        analysis?.sessionRevision === sessionRevision && (
+                            <XRayResultCard
+                                result={analysis.result}
+                                onOpenFamily={openFamily}
+                            />
+                        )}
                 </View>
                 </ScrollView>
             </KeyboardAvoidingView>

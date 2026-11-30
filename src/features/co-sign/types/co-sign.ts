@@ -34,6 +34,20 @@ export type CoSignEvent = {
 };
 export type TimedCoSign<T> = { snapshot: T; requestedAt: number };
 
+export type CoSignRiskContext = {
+    riskAssessmentId?: string;
+    riskRecipientRef?: string;
+};
+
+export type CoSignRiskRouteParams = CoSignRiskContext & {
+    riskSessionRevision?: string;
+};
+
+export type CoSignDetailScreenProps = {
+    requestId: string;
+    xrayNotApplied?: boolean;
+};
+
 export type SimulationAttempt = {
     key: string;
     transfer: {
@@ -42,5 +56,6 @@ export type SimulationAttempt = {
         recipientRef: string;
         recipientLabel: string;
         recipientKnown: boolean;
+        riskAssessmentId?: string;
     };
 };

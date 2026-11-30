@@ -5,6 +5,8 @@ import type {
     CoSignDetail,
     CoSignEvent,
     CoSignPage,
+    CoSignRiskContext,
+    CoSignRiskRouteParams,
     CoSignStatus,
     SimulationAttempt,
     TimedCoSign,
@@ -41,20 +43,39 @@ export function parseVnd(
         : null;
 }
 
-// Key và ID được sinh đúng một lần khi bắt đầu giao dịch mô phỏng, giữ nguyên xuyên suốt retry.
+// Bỏ mã cũ khi phiên đổi và bỏ tham chiếu người nhận nếu route không có mã X-Ray hợp lệ.
+// Core vẫn kiểm tra chủ sở hữu và quan hệ giữa hai mã trước khi xét điểm.
+export function readCoSignRiskParams(
+    params: Partial<Record<keyof CoSignRiskRouteParams, unknown>>,
+    sessionRevision: number,
+): CoSignRiskRouteParams {
+    const { riskAssessmentId, riskRecipientRef, riskSessionRevision } = params;
+    if (
+        riskSessionRevision !== String(sessionRevision) ||
+        !isUuid(riskAssessmentId) ||
+        (riskRecipientRef !== undefined && !isUuid(riskRecipientRef))
+    )
+        return {};
+    return { riskAssessmentId, riskRecipientRef, riskSessionRevision };
+}
+
+// Tạo key và ID một lần. VietQR dùng đúng tham chiếu Core cấp, cảnh báo chung dùng ID mới.
 export function makeSimulationAttempt(
     amountVnd: number,
     recipientLabel: string,
     newId: () => string,
+    risk: CoSignRiskContext = {},
 ): SimulationAttempt {
+    const { riskAssessmentId, riskRecipientRef } = risk;
     return {
         key: newId(),
         transfer: {
             transactionId: newId(),
-            recipientRef: newId(),
+            recipientRef: (riskAssessmentId && riskRecipientRef) || newId(),
             amountVnd,
             recipientLabel: recipientLabel.trim(),
             recipientKnown: true,
+            ...(riskAssessmentId ? { riskAssessmentId } : {}),
         },
     };
 }
