@@ -45,7 +45,7 @@ export type CoSignRiskRouteParams = CoSignRiskContext & {
 
 export type CoSignDetailScreenProps = {
     requestId: string;
-    xrayNotApplied?: boolean;
+    riskNotApplied?: boolean;
 };
 
 export type CoSignNotificationFamilyProps = {

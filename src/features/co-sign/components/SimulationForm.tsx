@@ -110,7 +110,7 @@ export function SimulationForm({
             const submittedWithRisk = Boolean(
                 attempt.transfer.riskAssessmentId,
             );
-            const xrayNotApplied =
+            const riskNotApplied =
                 submittedWithRisk &&
                 !result.snapshot.reasonCodes.includes('HIGH_RISK');
             if (submittedWithRisk) detachRisk();
@@ -119,7 +119,7 @@ export function SimulationForm({
                 params: {
                     familyId: family.id,
                     requestId,
-                    ...(xrayNotApplied ? { xrayNotApplied: '1' } : {}),
+                    ...(riskNotApplied ? { riskNotApplied: '1' } : {}),
                 },
             });
         } catch (failure) {

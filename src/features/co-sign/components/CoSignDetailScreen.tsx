@@ -32,7 +32,7 @@ import {
 // Hiện thao tác còn hạn theo vai trò và lý do từ Core. Cảnh báo đính kèm chỉ hiện với Cha/Mẹ.
 export function CoSignDetailScreen({
     requestId,
-    xrayNotApplied,
+    riskNotApplied,
 }: CoSignDetailScreenProps) {
     const userId = useFamilyUser();
     const family = useActiveFamily();
@@ -77,14 +77,15 @@ export function CoSignDetailScreen({
                     <CardContent className="gap-4">
                         <CoSignReasons reasons={snapshot.reasonCodes} />
                         {family.viewerRole === 'PARENT' &&
-                            xrayNotApplied &&
+                            riskNotApplied &&
                             !snapshot.reasonCodes.includes('HIGH_RISK') && (
                                 <Text
                                     accessibilityLiveRegion="polite"
                                     className="text-sm text-destructive"
                                 >
-                                    Cảnh báo X-Ray chưa được áp dụng cho yêu cầu
-                                    này. Bạn có thể quay lại X-Ray để soi lại.
+                                    Cảnh báo rủi ro chưa được áp dụng. Bạn có
+                                    thể kiểm tra lại cảnh báo rồi gửi giao dịch
+                                    mới.
                                 </Text>
                             )}
                         {snapshot.expiresAt && (

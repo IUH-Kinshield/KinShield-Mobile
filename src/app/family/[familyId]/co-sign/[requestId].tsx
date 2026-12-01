@@ -3,17 +3,18 @@ import { Redirect, useLocalSearchParams } from 'expo-router';
 import { CoSignDetailScreen } from '@/features/co-sign/components/CoSignDetailScreen';
 import { isUuid } from '@/features/co-sign/utils/co-sign-state';
 
-// Route chỉ chọn màn. GET của feature dùng Bearer để xác minh quyền đọc.
+// Route chọn màn và giữ nhận diện cảnh báo cũ cho liên kết X-Ray đã mở trước khi cập nhật app.
 export default function CoSignDetailRoute() {
-    const { requestId, xrayNotApplied } = useLocalSearchParams<{
+    const { requestId, riskNotApplied, xrayNotApplied } = useLocalSearchParams<{
         requestId: string;
+        riskNotApplied?: string;
         xrayNotApplied?: string;
     }>();
     return isUuid(requestId) ? (
         <CoSignDetailScreen
             key={requestId}
             requestId={requestId}
-            xrayNotApplied={xrayNotApplied === '1'}
+            riskNotApplied={riskNotApplied === '1' || xrayNotApplied === '1'}
         />
     ) : (
         <Redirect href="/family" />
