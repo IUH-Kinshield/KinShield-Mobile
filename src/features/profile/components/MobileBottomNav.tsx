@@ -106,25 +106,25 @@ export function MobileBottomNav({
                             accessibilityRole="tab"
                             accessibilityState={{ selected: active }}
                             onPress={() => onSelectTab(item.id)}
-                            className="flex-1 items-center gap-1 py-1"
+                            className="flex-1 items-center py-1"
                         >
                             <View
-                                className={`relative items-center justify-center rounded-xl px-3 py-1 ${
-                                    active ? 'bg-accent' : ''
+                                className={`max-w-full min-w-[88px] items-center justify-center gap-0.5 rounded-full px-3 py-1.5 ${
+                                    active ? 'bg-primary/10' : ''
                                 }`}
                             >
                                 <NavIcon tab={item.id} color={color} />
+                                <Text
+                                    numberOfLines={1}
+                                    className={`text-[11px] ${
+                                        active
+                                            ? 'font-bold text-primary'
+                                            : 'font-medium text-muted-foreground'
+                                    }`}
+                                >
+                                    {item.label}
+                                </Text>
                             </View>
-                            <Text
-                                numberOfLines={1}
-                                className={`text-[11px] ${
-                                    active
-                                        ? 'font-bold text-primary'
-                                        : 'font-medium text-muted-foreground'
-                                }`}
-                            >
-                                {item.label}
-                            </Text>
                         </Pressable>
                     );
                 })}

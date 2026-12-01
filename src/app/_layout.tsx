@@ -41,6 +41,10 @@ export default function RootLayout() {
                                 options={{ headerShown: false }}
                             />
                             <Stack.Screen
+                                name="auth"
+                                options={{ headerShown: false }}
+                            />
+                            <Stack.Screen
                                 name="family"
                                 options={{ title: 'Gia đình' }}
                             />
