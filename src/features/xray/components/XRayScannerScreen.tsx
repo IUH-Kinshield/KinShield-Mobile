@@ -31,7 +31,6 @@ import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { QrCameraModal } from '@/features/xray/components/QrCameraModal';
 import { XRayResultCard } from '@/features/xray/components/XRayResultCard';
-import { readCoSignRiskParams } from '@/features/co-sign/utils/co-sign-state';
 import { useAnalyzeXRay } from '@/features/xray/hooks/use-xray';
 import {
     normalizeXRayImageMime,
@@ -45,6 +44,7 @@ import {
     type InstantTier1Preview,
 } from '@/features/xray/utils/tier1-preview';
 import { parseMobileVietQr } from '@/features/xray/utils/vietqr';
+import { getXRayCoSignParams } from '@/features/xray/utils/xray-co-sign';
 import { getApiErrorMessage } from '@/lib/api/api-error';
 import {
     getSessionRevision,
@@ -96,19 +96,17 @@ export function XRayScannerScreen() {
         getSessionRevision,
     );
 
-    // Mang hai UUID do Core cấp trong cùng phiên. Bằng chứng vẫn ở màn X-Ray.
+    // Chuyển mã cảnh báo và số tiền VietQR đã kiểm tra sang màn chọn gia đình.
+    // Giữ cả kết quả và dữ liệu gốc trên X-Ray nếu người dùng quay lại.
     function openFamily() {
-        if (!analysis || analysis.sessionRevision !== getSessionRevision())
-            return;
+        const revision = getSessionRevision();
+        if (!analysis || analysis.sessionRevision !== revision) return;
         router.push({
             pathname: '/family',
-            params: readCoSignRiskParams(
-                {
-                    riskAssessmentId: analysis.result.riskAssessmentId,
-                    riskRecipientRef: analysis.result.riskRecipientRef,
-                    riskSessionRevision: String(analysis.sessionRevision),
-                },
-                getSessionRevision(),
+            params: getXRayCoSignParams(
+                analysis.result,
+                analysis.sessionRevision,
+                revision,
             ),
         });
     }
@@ -605,8 +603,8 @@ export function XRayScannerScreen() {
                                     <View
                                         className={`gap-1.5 rounded-xl border p-3.5 ${
                                             tier1Preview.hasHotRisk
-                                                ? 'border-amber-500/40 bg-amber-500/10'
-                                                : 'border-emerald-500/35 bg-emerald-500/10'
+                                                ? 'border-border bg-warning'
+                                                : 'border-border bg-success'
                                         }`}
                                     >
                                         <View className="flex-row items-center justify-between gap-2">
@@ -616,8 +614,8 @@ export function XRayScannerScreen() {
                                             <Text
                                                 className={`text-[11px] font-bold ${
                                                     tier1Preview.hasHotRisk
-                                                        ? 'text-amber-700 dark:text-amber-300'
-                                                        : 'text-emerald-700 dark:text-emerald-300'
+                                                        ? 'text-warning-foreground'
+                                                        : 'text-success-foreground'
                                                 }`}
                                             >
                                                 {tier1Preview.hasHotRisk
@@ -683,7 +681,7 @@ export function XRayScannerScreen() {
                                                         active
                                                             ? 'font-bold text-foreground'
                                                             : done
-                                                              ? 'font-semibold text-emerald-700 dark:text-emerald-300'
+                                                              ? 'font-semibold text-success-foreground'
                                                               : 'text-muted-foreground'
                                                     }`}
                                                 >

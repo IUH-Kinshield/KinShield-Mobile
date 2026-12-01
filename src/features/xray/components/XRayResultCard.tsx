@@ -1,4 +1,4 @@
-// Thẻ kết quả X-Ray gọn gàng, ít chữ, tập trung vào mức cảnh báo cho cha mẹ.
+// Thẻ kết quả X-Ray hiển thị mức rủi ro và thao tác tiếp theo theo bảng màu KinShield.
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Button } from '@/components/ui/button';
@@ -16,19 +16,24 @@ interface XRayResultCardProps {
 
 const LEVEL_STYLES: Record<
     XRayRiskLevel,
-    { label: string; badgeClass: string; textClass: string; borderClass: string }
+    {
+        label: string;
+        badgeClass: string;
+        textClass: string;
+        borderClass: string;
+    }
 > = {
     SAFE: {
         label: 'AN TOÀN',
-        badgeClass: 'bg-emerald-500/12',
-        textClass: 'text-emerald-700 dark:text-emerald-300',
-        borderClass: 'border-emerald-500/35',
+        badgeClass: 'bg-success',
+        textClass: 'text-success-foreground',
+        borderClass: 'border-border',
     },
     WARN: {
         label: 'CẢNH BÁO',
-        badgeClass: 'bg-amber-500/12',
-        textClass: 'text-amber-700 dark:text-amber-300',
-        borderClass: 'border-amber-500/40',
+        badgeClass: 'bg-warning',
+        textClass: 'text-warning-foreground',
+        borderClass: 'border-border',
     },
     BLOCK: {
         label: 'NGUY HIỂM',
@@ -46,11 +51,13 @@ const LEVEL_STYLES: Record<
 
 const VND_FORMATTER = new Intl.NumberFormat('vi-VN');
 
+// Hiện số tiền VietQR theo định dạng người dùng đã thấy trong kết quả soi.
 function formatVnd(amount: number): string {
     return `${VND_FORMATTER.format(amount)}₫`;
 }
 
-// Hiện kết quả X-Ray và mở Gia đình với lựa chọn phù hợp khi Core đã cấp mã đồng duyệt.
+// Ưu tiên thao tác xác minh sau kết luận và thông tin VietQR để người dùng tìm thấy ngay.
+// Chỉ hứa đính kèm cảnh báo khi Core đã cấp mã cho kết quả này.
 export function XRayResultCard({ result, onOpenFamily }: XRayResultCardProps) {
     const [showDetails, setShowDetails] = useState(false);
     const style = LEVEL_STYLES[result.level];
@@ -59,15 +66,21 @@ export function XRayResultCard({ result, onOpenFamily }: XRayResultCardProps) {
     const topActions = result.recommendedActions.slice(0, 2);
 
     return (
-        <Card className={`gap-0 rounded-2xl border bg-card py-0 ${style.borderClass}`}>
+        <Card
+            className={`gap-0 rounded-2xl border bg-card py-0 ${style.borderClass}`}
+        >
             <CardContent className="gap-4 px-5 py-5">
                 <View
                     className={`flex-row items-center justify-between rounded-xl px-4 py-2.5 ${style.badgeClass}`}
                 >
-                    <Text className={`text-sm font-extrabold tracking-wide ${style.textClass}`}>
+                    <Text
+                        className={`text-sm font-extrabold tracking-wide ${style.textClass}`}
+                    >
                         {style.label}
                     </Text>
-                    <Text className={`text-base font-extrabold ${style.textClass}`}>
+                    <Text
+                        className={`text-base font-extrabold ${style.textClass}`}
+                    >
                         {result.riskScore}/100
                     </Text>
                 </View>
@@ -85,13 +98,44 @@ export function XRayResultCard({ result, onOpenFamily }: XRayResultCardProps) {
                     <View className="gap-1 rounded-xl border border-border bg-secondary/40 px-3.5 py-2.5">
                         <Text className="text-xs font-bold text-foreground">
                             VietQR: {vietQr.bankName} • {vietQr.accountNumber}
-                            {vietQr.amountVnd !== null ? ` • ${formatVnd(vietQr.amountVnd)}` : ''}
+                            {vietQr.amountVnd !== null
+                                ? ` • ${formatVnd(vietQr.amountVnd)}`
+                                : ''}
                         </Text>
                         {vietQr.crcValid === false && (
                             <Text className="text-xs font-bold text-destructive">
                                 Mã CRC-16 không hợp lệ — nghi QR giả mạo.
                             </Text>
                         )}
+                    </View>
+                )}
+
+                {isRisky && (
+                    <View className="gap-3 rounded-xl border border-primary/20 bg-primary/5 p-3.5">
+                        {result.riskAssessmentId ? (
+                            <Text className="text-sm leading-5 text-foreground">
+                                Kiểm tra giao dịch mô phỏng cùng người thân.
+                                Cảnh báo X-Ray sẽ được đính kèm.
+                            </Text>
+                        ) : (
+                            result.riskScore >= 75 && (
+                                <Text className="text-sm leading-5 text-muted-foreground">
+                                    Hãy soi lại nếu bạn muốn gửi kèm cảnh báo
+                                    này.
+                                </Text>
+                            )
+                        )}
+                        <Button
+                            testID="xray-open-family"
+                            className="h-auto min-h-12 w-full rounded-xl"
+                            onPress={onOpenFamily}
+                        >
+                            <Text className="font-bold text-primary-foreground">
+                                {result.riskAssessmentId
+                                    ? 'Đồng duyệt với người thân'
+                                    : 'Mở Vòng tròn Gia đình'}
+                            </Text>
+                        </Button>
                     </View>
                 )}
 
@@ -108,26 +152,6 @@ export function XRayResultCard({ result, onOpenFamily }: XRayResultCardProps) {
                     </View>
                 )}
 
-                {result.riskScore >= 75 && !result.riskAssessmentId && (
-                    <Text className="text-sm text-muted-foreground">
-                        Chưa có mã đính kèm cho lần soi này. Thử soi lại nếu bạn
-                        muốn gửi kèm cảnh báo.
-                    </Text>
-                )}
-                {isRisky && (
-                    <Button
-                        testID="xray-open-family"
-                        className="h-auto min-h-12 w-full rounded-xl"
-                        onPress={onOpenFamily}
-                    >
-                        <Text className="font-bold text-primary-foreground">
-                            {result.riskAssessmentId
-                                ? 'Đồng duyệt với người thân'
-                                : 'Mở Vòng tròn Gia đình'}
-                        </Text>
-                    </Button>
-                )}
-
                 {result.findings.length > 0 && (
                     <View className="border-t border-border pt-2">
                         <Pressable
@@ -135,7 +159,9 @@ export function XRayResultCard({ result, onOpenFamily }: XRayResultCardProps) {
                             className="py-1.5"
                         >
                             <Text className="text-xs font-semibold text-muted-foreground">
-                                {showDetails ? 'Ẩn chi tiết kỹ thuật' : 'Xem chi tiết kỹ thuật'}
+                                {showDetails
+                                    ? 'Ẩn chi tiết kỹ thuật'
+                                    : 'Xem chi tiết kỹ thuật'}
                             </Text>
                         </Pressable>
 

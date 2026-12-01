@@ -41,6 +41,13 @@ export type CoSignRiskContext = {
 
 export type CoSignRiskRouteParams = CoSignRiskContext & {
     riskSessionRevision?: string;
+    suggestedAmountVnd?: string;
+};
+
+export type CoSignHandoffSource = 'xray';
+
+export type SimulationFormProps = CoSignRiskRouteParams & {
+    handoffSource?: CoSignHandoffSource;
 };
 
 export type CoSignDetailScreenProps = {

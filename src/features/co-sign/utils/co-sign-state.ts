@@ -43,20 +43,35 @@ export function parseVnd(
         : null;
 }
 
-// Bỏ mã cũ khi phiên đổi và bỏ tham chiếu người nhận nếu route không có mã X-Ray hợp lệ.
-// Core vẫn kiểm tra chủ sở hữu và quan hệ giữa hai mã trước khi xét điểm.
+// Bỏ mã cũ khi phiên đổi hoặc khi tham chiếu cảnh báo không hợp lệ.
+// Số tiền chỉ là giá trị điền sẵn cho VietQR đã gắn tham chiếu người nhận.
+// Core vẫn xác thực mã cảnh báo và xử lý số tiền cuối do người dùng xác nhận.
 export function readCoSignRiskParams(
     params: Partial<Record<keyof CoSignRiskRouteParams, unknown>>,
     sessionRevision: number,
 ): CoSignRiskRouteParams {
-    const { riskAssessmentId, riskRecipientRef, riskSessionRevision } = params;
+    const {
+        riskAssessmentId,
+        riskRecipientRef,
+        riskSessionRevision,
+        suggestedAmountVnd,
+    } = params;
     if (
         riskSessionRevision !== String(sessionRevision) ||
         !isUuid(riskAssessmentId) ||
         (riskRecipientRef !== undefined && !isUuid(riskRecipientRef))
     )
         return {};
-    return { riskAssessmentId, riskRecipientRef, riskSessionRevision };
+    const amount =
+        riskRecipientRef && typeof suggestedAmountVnd === 'string'
+            ? parseVnd(suggestedAmountVnd, 1, 2_147_483_647)
+            : null;
+    return {
+        riskAssessmentId,
+        riskRecipientRef,
+        riskSessionRevision,
+        ...(amount !== null ? { suggestedAmountVnd: String(amount) } : {}),
+    };
 }
 
 // Tạo key và ID một lần. VietQR dùng đúng tham chiếu Core cấp, cảnh báo chung dùng ID mới.
