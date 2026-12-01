@@ -183,6 +183,7 @@ export function SimulationForm({
                                 ? 'Đã đính kèm cảnh báo'
                                 : 'Giao dịch hiện chưa đính kèm cảnh báo'}
                             {handoffSource === 'xray' && ' X-Ray'}
+                            {handoffSource === 'call' && ' cuộc gọi'}
                         </Text>
                     </View>
                 )}

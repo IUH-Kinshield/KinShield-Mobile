@@ -1,3 +1,4 @@
+// Màn Cha/Mẹ theo dõi cuộc gọi và chuyển mã cảnh báo đã xác thực sang form Co-Sign.
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import {
     ActivityIndicator,
@@ -6,7 +7,7 @@ import {
     Pressable,
     View,
 } from 'react-native';
-import { Redirect } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { Button } from '@/components/ui/button';
 import {
     Card,
@@ -16,6 +17,8 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { Text } from '@/components/ui/text';
+import type { CoSignRiskRouteParams } from '@/features/co-sign/types/co-sign';
+import { readCoSignRiskParams } from '@/features/co-sign/utils/co-sign-state';
 import { FamilyPage } from '@/features/family/components/FamilyPage';
 import {
     useActiveFamily,
@@ -49,6 +52,7 @@ import {
     reduceCallMonitorState,
 } from '@/features/call-protection/utils/call-monitor-state';
 import { canMonitorCall } from '@/features/call-protection/utils/call-protection-access';
+import { getSessionRevision } from '@/lib/api/client';
 
 const AUDIO_SOURCE_OPTIONS: {
     value: CallAudioSourcePreference;
@@ -147,9 +151,11 @@ function alertConfirmationText(status: string) {
     }
 }
 
+// Giữ mã Co-Sign trong phiên tài khoản hiện tại để Cha/Mẹ có thể dừng nghe trước khi mở form.
 export function CallMonitorScreen() {
     const userId = useFamilyUser();
     const family = useActiveFamily();
+    const router = useRouter();
     const { extras } = useMobileProfileExtras(userId, '');
     const voiceAlertsEnabled = extras.preferences.voiceAlertsEnabled;
     const voiceAlertsEnabledRef = useRef(voiceAlertsEnabled);
@@ -166,6 +172,7 @@ export function CallMonitorScreen() {
     const [stickyAlert, setStickyAlert] = useState<CallAnalysisEvent | null>(
         null,
     );
+    const [callRisk, setCallRisk] = useState<CoSignRiskRouteParams>({});
     const [chunksAnalyzed, setChunksAnalyzed] = useState(0);
     const [busy, setBusy] = useState(false);
     const [nativeAudioStatus, setNativeAudioStatus] =
@@ -185,6 +192,7 @@ export function CallMonitorScreen() {
         null,
     );
     const startingCaptureRef = useRef(false);
+    const openingCoSign = useRef(false);
     const autoStartedForCallRef = useRef(false);
     const usingBackgroundCaptureRef = useRef(false);
     const autoSpeakerphoneRef = useRef(true);
@@ -298,6 +306,7 @@ export function CallMonitorScreen() {
         }
     }
 
+    // Tạo phiên nghe mới với quyền hiện tại và loại mã đánh giá của cuộc gọi trước.
     async function startCapture() {
         if (
             !state.consentAccepted ||
@@ -305,11 +314,14 @@ export function CallMonitorScreen() {
             busy ||
             startingCaptureRef.current ||
             sessionRef.current
-        ) return;
+        )
+            return;
+        const revision = getSessionRevision();
         startingCaptureRef.current = true;
         clearInterimFlush();
         setWarningAudioStatus(warningAudioRef.current.stop());
         setStickyAlert(null);
+        setCallRisk({});
         setChunksAnalyzed(0);
         setAudioLevel(null);
         setBusy(true);
@@ -368,11 +380,22 @@ export function CallMonitorScreen() {
                     setWarningAudioStatus(warningAudioRef.current.stop());
                 }
             },
+            // Mã đến từ đúng phiên socket và chỉ có thể chuyển qua form của phiên tài khoản đã mở cuộc gọi.
             onAnalysis: (analysis) => {
                 if (!mounted.current) return;
                 dispatch({ type: 'analysis-received', analysis });
                 setChunksAnalyzed((prev) => prev + 1);
                 setServiceError(null);
+
+                if (
+                    analysis.riskAssessmentId &&
+                    revision === getSessionRevision()
+                ) {
+                    setCallRisk({
+                        riskAssessmentId: analysis.riskAssessmentId,
+                        riskSessionRevision: String(revision),
+                    });
+                }
 
                 if (analysis.riskScore >= 55) {
                     setStickyAlert((prev) =>
@@ -539,6 +562,26 @@ export function CallMonitorScreen() {
         const activeSession = sessionRef.current;
         sessionRef.current = null;
         await activeSession?.stop();
+    }
+
+    // Mở thẳng form trong gia đình đang được bảo vệ sau khi đã dừng mic.
+    async function openCallCoSign() {
+        const revision = getSessionRevision();
+        const risk = readCoSignRiskParams(callRisk, revision);
+        // Chặn nhấn lặp và chỉ chuyển cảnh báo thuộc phiên đang đăng nhập.
+        if (!risk.riskAssessmentId || openingCoSign.current) return;
+        openingCoSign.current = true;
+        try {
+            await stopCapture();
+            // Có thể đã đổi tài khoản trong lúc chờ dừng mic.
+            if (!mounted.current || revision !== getSessionRevision()) return;
+            router.replace({
+                pathname: '/family/[familyId]/co-sign/new',
+                params: { familyId: family.id, ...risk, source: 'call' },
+            });
+        } finally {
+            openingCoSign.current = false;
+        }
     }
 
     const startCaptureHandlerRef = useRef(startCapture);
@@ -796,11 +839,11 @@ export function CallMonitorScreen() {
                                     : intervention.kind === 'non-interruptive'
                                       ? 'Phân tích mới nhất chưa phát hiện rủi ro cao.'
                                       : intervention.kind === 'counter-question'
-                                        ? intervention.question ??
-                                          'Hãy tự xác minh người đang yêu cầu thông tin.'
+                                        ? (intervention.question ??
+                                          'Hãy tự xác minh người đang yêu cầu thông tin.')
                                         : intervention.kind === 'warning'
-                                          ? intervention.warning ??
-                                            'Cẩn trọng và xác minh người gọi.'
+                                          ? (intervention.warning ??
+                                            'Cẩn trọng và xác minh người gọi.')
                                           : 'Nguy cơ cao — hãy dừng và xác minh ngay.'}
                             </Text>
                             {displayedAnalysis && (
@@ -873,6 +916,26 @@ export function CallMonitorScreen() {
                                     theo hướng dẫn bằng văn bản.
                                 </Text>
                             )}
+                    </CardContent>
+                </Card>
+            )}
+
+            {callRisk.riskAssessmentId && (
+                <Card className="rounded-2xl">
+                    <CardContent className="gap-3 px-5 py-4">
+                        <Text className="text-sm text-muted-foreground">
+                            Đính kèm cảnh báo cuộc gọi khi gửi giao dịch cho
+                            người thân xác minh.
+                        </Text>
+                        <Button
+                            testID="call-open-co-sign"
+                            className="h-11 w-full rounded-xl"
+                            onPress={() => void openCallCoSign()}
+                        >
+                            <Text className="font-bold text-primary-foreground">
+                                Đồng duyệt với người thân
+                            </Text>
+                        </Button>
                     </CardContent>
                 </Card>
             )}

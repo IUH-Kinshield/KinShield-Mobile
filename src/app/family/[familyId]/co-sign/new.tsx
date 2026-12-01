@@ -1,4 +1,4 @@
-// Lối vào trực tiếp từ X-Ray, theo quyền gia đình Core đã xác nhận.
+// Lối vào từ X-Ray và Bảo vệ cuộc gọi, theo quyền gia đình Core đã xác nhận.
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,8 @@ export default function NewCoSignRoute() {
     if (family.viewerRole !== 'PARENT') return <Redirect href="/family" />;
 
     const risk = readCoSignRiskParams(params, getSessionRevision());
+    // Nguồn chỉ dùng để hiển thị. Core vẫn xác thực tham chiếu cảnh báo khi gửi.
+    const handoffSource = params.source === 'call' ? 'call' : 'xray';
     const hasGuardian = family.members.some(
         (member) => member.role === 'GUARDIAN',
     );
@@ -51,7 +53,7 @@ export default function NewCoSignRoute() {
                     </Button>
                 </View>
             )}
-            <SimulationForm {...risk} handoffSource="xray" />
+            <SimulationForm {...risk} handoffSource={handoffSource} />
         </FamilyPage>
     );
 }

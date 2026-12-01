@@ -1,3 +1,4 @@
+// Quản lý socket phiên nghe và chỉ nhận phân tích thuộc yêu cầu đang chờ của phiên đó.
 import { AppState } from 'react-native';
 import { io } from 'socket.io-client';
 import type {
@@ -6,6 +7,7 @@ import type {
 } from '@/features/call-protection/types/call-protection';
 import { redactTranscript } from '@/features/call-protection/utils/call-protection-access';
 import { isValidCallAudio } from '@/features/call-protection/utils/call-monitor-state';
+import { isUuid } from '@/features/co-sign/utils/co-sign-state';
 import {
     getSessionRevision,
     refreshAccessToken,
@@ -57,6 +59,7 @@ function isCallStarted(value: unknown): value is CallStarted {
     );
 }
 
+// Bỏ mã Co-Sign sai định dạng hoặc đi cùng điểm dưới ngưỡng, vẫn hiển thị phân tích hợp lệ.
 function parseCallAnalysis(value: unknown): CallAnalysisEvent | null {
     if (
         !isRecord(value) ||
@@ -94,6 +97,9 @@ function parseCallAnalysis(value: unknown): CallAnalysisEvent | null {
                 : null,
         audioStatus: value.audioStatus as CallAnalysisEvent['audioStatus'],
         alertStatus: value.alertStatus as CallAnalysisEvent['alertStatus'],
+        ...(value.riskScore >= 90 && isUuid(value.riskAssessmentId)
+            ? { riskAssessmentId: value.riskAssessmentId }
+            : {}),
     };
 }
 

@@ -1,3 +1,4 @@
+// Kiểm tra phiên socket, quyền tài khoản và tiếp nhận mã Co-Sign ở ngưỡng cuộc gọi.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CallAnalysisEvent } from '@/features/call-protection/types/call-protection';
 import { createCallMonitorSession } from '@/features/call-protection/services/call-monitor-session';
@@ -30,8 +31,7 @@ const harness = vi.hoisted(() => {
         appStateListener: undefined as ((state: string) => void) | undefined,
         revisionListener: undefined as (() => void) | undefined,
         onFinalizedTranscript: undefined as
-            | ((text: string) => void)
-            | undefined,
+            ((text: string) => void) | undefined,
         onInterrupted: undefined as (() => void) | undefined,
         revision: 1,
         getAccessToken: vi.fn<() => Promise<string | null>>(),
@@ -230,6 +230,47 @@ describe('call monitor session transport', () => {
         expect(harness.listeners.size).toBe(0);
         expect(values.stopRecognition).toHaveBeenCalledOnce();
     });
+
+    // Mã hợp lệ chỉ đi tiếp từ sự kiện của phiên hiện tại và có điểm từ 90.
+    it.each([
+        [
+            90,
+            '193818a8-1ad2-410c-b3e9-bf7e90402d7f',
+            '193818a8-1ad2-410c-b3e9-bf7e90402d7f',
+        ],
+        [89, '193818a8-1ad2-410c-b3e9-bf7e90402d7f', undefined],
+        [90, 'invalid-id', undefined],
+    ])(
+        'preserves only an applicable Co-Sign reference at %i points',
+        async (riskScore, reference, expected) => {
+            const values = await startSession();
+            harness.onFinalizedTranscript?.('Transfer now');
+            await vi.waitFor(() =>
+                expect(harness.socket.emit).toHaveBeenCalledWith(
+                    'call.chunk',
+                    expect.objectContaining({ sessionId: 'session-a' }),
+                ),
+            );
+
+            const payload = makeAnalysis({
+                riskScore,
+                level: riskScore >= 90 ? 'LOCKDOWN' : 'BLOCK',
+                riskAssessmentId: reference,
+            });
+            fire('call.analysis', { ...payload, sessionId: 'another-call' });
+            expect(values.onAnalysis).not.toHaveBeenCalled();
+            fire('call.analysis', payload);
+
+            expect(values.onAnalysis).toHaveBeenCalledExactlyOnceWith(
+                makeAnalysis({
+                    riskScore,
+                    level: payload.level,
+                    ...(expected ? { riskAssessmentId: expected } : {}),
+                }),
+            );
+            await values.session.stop();
+        },
+    );
 
     it('sends chunks one at a time and splits at Unicode code-point boundaries', async () => {
         const values = await startSession();
