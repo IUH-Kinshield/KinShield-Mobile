@@ -75,13 +75,16 @@ function formatActivityTime(iso: string): string {
 function ProfileHub({
     user,
     onRefreshUser,
+    isLoggingOut,
+    onLogout,
 }: {
     user: AuthUser;
     onRefreshUser: () => Promise<unknown>;
+    isLoggingOut: boolean;
+    onLogout: () => void;
 }) {
     const router = useRouter();
     const { colorScheme } = useColorScheme();
-    const logoutMutation = useLogout();
     const familyListQuery = useFamilyList(user.id);
     const families = familyListQuery.data ?? [];
     const primaryFamily =
@@ -762,12 +765,12 @@ function ProfileHub({
                 extras={extras}
                 safety={safety}
                 syncLabel={syncLabel}
-                isLoggingOut={logoutMutation.isPending}
+                isLoggingOut={isLoggingOut}
                 onClose={() => setUserMenuOpen(false)}
                 onOpenAvatarPicker={() => setAvatarSheetOpen(true)}
                 onEditProfile={startEditing}
                 onChangePassword={() => router.push('/auth/password/change')}
-                onLogout={() => logoutMutation.mutate()}
+                onLogout={onLogout}
             />
 
             <AvatarPickerSheet
@@ -864,6 +867,8 @@ export default function ProfileScreen() {
             key={user.id}
             user={user}
             onRefreshUser={() => query.refetch()}
+            isLoggingOut={logoutMutation.isPending}
+            onLogout={() => logoutMutation.mutate()}
         />
     );
 }

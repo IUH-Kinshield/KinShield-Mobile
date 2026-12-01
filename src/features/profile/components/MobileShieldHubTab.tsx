@@ -62,11 +62,11 @@ export function MobileShieldHubTab({
             {/* ==================== LỚP 1: SOI VẬT CHỨNG & CHAT ==================== */}
             <Card className="gap-0 rounded-2xl border-border bg-card py-0">
                 <CardHeader className="gap-1 px-5 pt-5">
-                    <View className="flex-row items-center justify-between gap-2">
-                        <Text className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                    <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+                        <Text className="shrink text-[11px] font-extrabold uppercase tracking-wider text-primary">
                             Lớp 1 · Soi vật chứng &amp; tin nhắn
                         </Text>
-                        <View className="rounded-md bg-success px-2 py-0.5">
+                        <View className="shrink-0 rounded-md bg-success px-2 py-0.5">
                             <Text className="text-[11px] font-semibold text-success-foreground">
                                 Sẵn sàng
                             </Text>
@@ -112,11 +112,11 @@ export function MobileShieldHubTab({
             {/* ==================== LỚP 2: CAN THIỆP GIỌNG NÓI CUỘC GỌI ==================== */}
             <Card className="gap-0 rounded-2xl border-border bg-card py-0">
                 <CardHeader className="gap-1 px-5 pt-5">
-                    <View className="flex-row items-center justify-between gap-2">
-                        <Text className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                    <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+                        <Text className="shrink text-[11px] font-extrabold uppercase tracking-wider text-primary">
                             Lớp 2 · Cảnh báo cuộc gọi bằng giọng nói
                         </Text>
-                        <View className="rounded-md bg-secondary px-2 py-0.5">
+                        <View className="shrink-0 rounded-md bg-secondary px-2 py-0.5">
                             <Text className="text-[11px] font-semibold text-secondary-foreground">
                                 {layer2StatusLabel}
                             </Text>
@@ -214,11 +214,11 @@ export function MobileShieldHubTab({
             {/* ==================== LỚP 3: VÒNG TRÒN GIA ĐÌNH & ĐỒNG DUYỆT ==================== */}
             <Card className="gap-0 rounded-2xl border-border bg-card py-0">
                 <CardHeader className="gap-1 px-5 pt-5">
-                    <View className="flex-row items-center justify-between gap-2">
-                        <Text className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+                    <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+                        <Text className="shrink text-[11px] font-extrabold uppercase tracking-wider text-primary">
                             Lớp 3 · Vòng tròn Gia đình &amp; Đồng duyệt
                         </Text>
-                        <View className="rounded-md bg-secondary px-2 py-0.5">
+                        <View className="shrink-0 rounded-md bg-secondary px-2 py-0.5">
                             <Text className="text-[11px] font-semibold text-secondary-foreground">
                                 {familiesCount} gia đình
                             </Text>

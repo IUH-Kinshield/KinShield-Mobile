@@ -178,10 +178,7 @@ export function MobileUserMenuSheet({
                             <Button
                                 variant="destructive"
                                 disabled={isLoggingOut}
-                                onPress={() => {
-                                    onClose();
-                                    onLogout();
-                                }}
+                                onPress={onLogout}
                                 className="h-12 w-full rounded-xl"
                             >
                                 <Text className="font-bold text-destructive-foreground">
