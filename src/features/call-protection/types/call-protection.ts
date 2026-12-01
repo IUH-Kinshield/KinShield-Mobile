@@ -1,3 +1,4 @@
+// Kiểu sự kiện phiên nghe của Cha/Mẹ và tóm tắt SOS của Máy Con.
 export type CallStarted = {
     sessionId: string;
     nextSequence: number;
@@ -17,6 +18,7 @@ export type CallAnalysisEvent = {
     audio: Uint8Array | ArrayBuffer | null;
     audioStatus: CallAudioStatus;
     alertStatus: CallAlertStatus;
+    riskAssessmentId?: string;
 };
 
 export type CallAlert = {

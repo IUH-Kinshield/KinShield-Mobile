@@ -1,4 +1,4 @@
-// Không gian chính sau đăng nhập trên Mobile: Topbar + UserMenu, Bottom Nav Bar 5 mục đồng bộ đầy đủ tính năng như Web.
+// Không gian chính sau đăng nhập trên Mobile, hiển thị vai trò từ gia đình đang dùng.
 import { useEffect, useState } from 'react';
 import {
     ActivityIndicator,
@@ -72,6 +72,9 @@ function formatActivityTime(iso: string): string {
     }
 }
 
+// Dùng chung gia đình chính cho nhãn Tổng quan và lối vào Bảo vệ cuộc gọi.
+// Ưu tiên gia đình có vai trò Cha/Mẹ khi người dùng tham gia nhiều gia đình.
+// Thông tin hồ sơ cá nhân chỉ bổ sung nhãn khi danh sách đã tải và còn trống.
 function ProfileHub({
     user,
     onRefreshUser,
@@ -174,10 +177,15 @@ function ProfileHub({
         toast.success('Đã lưu thông tin hồ sơ gia đình!');
     };
 
+    // Làm mới cả quyền trong gia đình để nhãn cập nhật sau khi thành viên thay đổi.
     const handleRefresh = async () => {
         setRefreshing(true);
         try {
-            await Promise.all([onRefreshUser(), refreshFromServer()]);
+            await Promise.all([
+                onRefreshUser(),
+                refreshFromServer(),
+                familyListQuery.refetch({ cancelRefetch: false }),
+            ]);
         } finally {
             setRefreshing(false);
         }
@@ -293,9 +301,7 @@ function ProfileHub({
                                 {/* Welcome + Subtle Family Banner + Safety Score Card */}
                                 <Card className="gap-0 overflow-hidden rounded-2xl border-border bg-card py-0">
                                     <Image
-                                        source={
-                                            MOBILE_ILLUSTRATIONS.heroFamily
-                                        }
+                                        source={MOBILE_ILLUSTRATIONS.heroFamily}
                                         className="h-32 w-full bg-secondary"
                                         resizeMode="cover"
                                         accessibilityLabel="Minh họa gia đình KinShield an toàn"
@@ -323,11 +329,23 @@ function ProfileHub({
                                             </Pressable>
 
                                             <View className="flex-1 gap-1">
-                                                <View className="self-start rounded-md bg-secondary px-2 py-0.5">
-                                                    <Text className="text-[11px] font-semibold text-secondary-foreground">
-                                                        {extras.familyRole}
-                                                    </Text>
-                                                </View>
+                                                {/* Chờ dữ liệu gia đình trước khi dùng nhãn hồ sơ. */}
+                                                {(primaryFamily ||
+                                                    familyListQuery.isSuccess) && (
+                                                    <View className="self-start rounded-md bg-secondary px-2 py-0.5">
+                                                        <Text
+                                                            testID="profile-overview-role"
+                                                            className="text-[11px] font-semibold text-secondary-foreground"
+                                                        >
+                                                            {primaryFamily
+                                                                ? primaryFamily.viewerRole ===
+                                                                  'PARENT'
+                                                                    ? 'Cha/Mẹ'
+                                                                    : 'Người bảo vệ'
+                                                                : extras.familyRole}
+                                                        </Text>
+                                                    </View>
+                                                )}
                                                 <Text
                                                     numberOfLines={2}
                                                     className="text-xl font-bold text-foreground"
