@@ -35,12 +35,12 @@ Dự án **KinShield** được tổ chức theo kiến trúc tách dịch vụ 
 
 | Repository | Công nghệ | Vai trò |
 | :--- | :--- | :--- |
-| [**KinShield-Mobile**](https://github.com/MoMo-Techday/KinShield-Mobile) | React Native / Expo | Ứng dụng điện thoại Android & iOS (Chế độ Cha Mẹ & Chế độ Con) |
-| [**KinShield-Web**](https://github.com/MoMo-Techday/KinShield-Web) | Next.js / Tailwind CSS | Trang giới thiệu sản phẩm & cổng tài khoản gia đình |
-| [**KinShield-Core**](https://github.com/MoMo-Techday/KinShield-Core) | NestJS / PostgreSQL / Redis / Socket.IO | Backend lõi xác thực, ghép đôi gia đình & đồng duyệt thời gian thực |
-| [**KinShield-AI**](https://github.com/MoMo-Techday/KinShield-AI) | Python / FastAPI / Claude / Qdrant | Động cơ AI & pháp y số (X-Ray ảnh/URL/QR, phân tích cuộc gọi, RAG, TTS tiếng Việt) |
-| [**KinShield-LocalStack**](https://github.com/MoMo-Techday/KinShield-LocalStack) | Docker Compose | Hạ tầng phát triển local (PostgreSQL, Redis, MinIO S3) |
-| [**KinShield-Benchmark**](https://github.com/MoMo-Techday/KinShield-Benchmark) | JSON / Python | Bộ mẫu kịch bản lừa đảo tiếng Việt & kiểm thử đối chứng |
+| [**KinShield-Mobile**](https://github.com/IUH-Kinshield/KinShield-Mobile) | React Native / Expo | Ứng dụng điện thoại Android & iOS (Chế độ Cha Mẹ & Chế độ Con) |
+| [**KinShield-Web**](https://github.com/IUH-Kinshield/KinShield-Web) | Next.js / Tailwind CSS | Trang giới thiệu sản phẩm & cổng tài khoản gia đình |
+| [**KinShield-Core**](https://github.com/IUH-Kinshield/KinShield-Core) | NestJS / PostgreSQL / Redis / Socket.IO | Backend lõi xác thực, ghép đôi gia đình & đồng duyệt thời gian thực |
+| [**KinShield-AI**](https://github.com/IUH-Kinshield/KinShield-AI) | Python / FastAPI / Claude / Qdrant | Động cơ AI & pháp y số (X-Ray ảnh/URL/QR, phân tích cuộc gọi, RAG, TTS tiếng Việt) |
+| [**KinShield-LocalStack**](https://github.com/IUH-Kinshield/KinShield-LocalStack) | Docker Compose | Hạ tầng phát triển local (PostgreSQL, Redis, MinIO S3) |
+| [**KinShield-Benchmark**](https://github.com/IUH-Kinshield/KinShield-Benchmark) | JSON / Python | Bộ mẫu kịch bản lừa đảo tiếng Việt & kiểm thử đối chứng |
 
 ---
 

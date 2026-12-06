@@ -5,9 +5,9 @@ Mỗi lần có commit mới trên `main` (hoặc bấm **Run workflow** trên `
 ## Tải file `.apk`
 
 - **Link cố định luôn tải bản mới nhất:**
-  `https://github.com/MoMo-Techday/KinShield-Mobile/releases/latest/download/KinShield.apk`
+  `https://github.com/IUH-Kinshield/KinShield-Mobile/releases/latest/download/KinShield.apk`
 - **Checksum SHA-256 bản mới nhất:**
-  `https://github.com/MoMo-Techday/KinShield-Mobile/releases/latest/download/KinShield.apk.sha256`
+  `https://github.com/IUH-Kinshield/KinShield-Mobile/releases/latest/download/KinShield.apk.sha256`
 - **Lịch sử tất cả các bản build:** `GitHub → Releases`
 
 ## Ký phát hành cố định (Release Keystore) để tránh lỗi cập nhật & giảm cảnh báo Play Protect
